@@ -12,7 +12,9 @@
     "test:windows": "node --test tests/windows/*.test.ts",
     "check": "npm run typecheck && npm test && npm run test:browser",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:site": "node --test tests/site/*.test.ts",
+    "site:card": "node scripts/share-card.ts"
   },
   "type": "module",
   "devDependencies": {

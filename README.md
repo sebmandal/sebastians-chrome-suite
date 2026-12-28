@@ -1,6 +1,8 @@
 # Sebastian's Chrome Suite
 
-Watch fullscreen videos without Chrome's tabs or address bar and let websites handle Ctrl+K or Cmd+K. The extension works with Chrome 123 or newer.
+Keep fullscreen video in its window and let websites handle Ctrl+K or Cmd+K. The extension works with desktop Chrome 123 or newer. Borderless playback requires the Windows helper.
+
+[Try the demos and download the suite](https://sebmandal.github.io/sebastians-chrome-suite/). The ZIP contains the built extension in `dist/` and the helper source and installer in `windows/`.
 
 Both modules start enabled. Click the green window icon to turn either one off, then reload open tabs.
 
@@ -72,6 +74,12 @@ For a live desktop check on Windows, set `SUITE_EXTENSION_DIR` to the folder you
 4. Add unit tests with fake ports and a browser test. Run `npm run check`. The build and popup both read the catalog.
 
 [The suite core](src/core/suite.ts) owns enablement and rollback. It talks to preferences and runtime ports. [Chrome adapters](src/chrome/registration.ts) provide storage and script registration. The worker serializes changes. The keyboard module supplies a shortcut policy to its keyboard port. The fullscreen module manages sessions through a player view port.
+
+## Website
+
+Open [site/index.html](site/index.html) directly to preview the site. Run `npm run test:site` to check the interactive examples at desktop and phone widths. Run `npm run site:card` after changing the hero to regenerate the image used in social posts.
+
+The [Pages workflow](.github/workflows/pages.yml) builds the extension, runs the checks, adds the ZIP to the published site and deploys it on pushes to `main`. The ZIP link only works in the published build.
 
 ## License and credits
 
