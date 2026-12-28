@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 
 // A single Chrome native messaging session owns the foreground browser
@@ -48,16 +47,11 @@ internal static class Host
             Native.SetThreadDpiAwarenessContext(new IntPtr(-4)); // per-monitor V2
             IntPtr hwnd = Native.GetForegroundWindow();
             if (!Native.IsChrome(hwnd) || !Native.HasFrame(hwnd)) return 0;
-            var session = new FullscreenWindow(hwnd);
-            Send("ready-v2");
+            Send("ready-v3");
             if (Read() != "{\"action\":\"prepare\"}" || Native.GetForegroundWindow() != hwnd)
                 return 0;
             var stop = Task.Run(() => Read());
-            Send("prepared");
-            if (!session.Fit(stop)) return 0;
-            Send("fitted");
-            // F11 and Chrome's own controls can end fullscreen independently.
-            while (!stop.Wait(200) && session.Active()) { }
+            new PlayerWindow(hwnd).Run(stop, Send);
             return 0;
         }
         catch (EndOfStreamException) { return 0; }
@@ -69,51 +63,93 @@ internal static class Host
     }
 }
 
-internal sealed class FullscreenWindow
+internal sealed class PlayerWindow
 {
     readonly IntPtr window;
     readonly uint processId;
-    readonly Rect target;
-    readonly Rect monitor;
+    readonly Rect original, target;
+    readonly Native.Placement placement;
+    readonly int style;
 
-    internal FullscreenWindow(IntPtr hwnd)
+    internal PlayerWindow(IntPtr hwnd)
     {
         window = hwnd;
         processId = Native.ProcessId(hwnd);
-        monitor = Native.Screen(hwnd);
-        Rect frame;
-        // GetWindowRect includes invisible resize borders in windowed mode.
-        if (Native.DwmGetWindowAttribute(hwnd, 9, out frame, 16) != 0)
-            throw new InvalidOperationException("Cannot measure the visible frame.");
-        target = frame.Intersect(monitor);
+        style = Native.Style(hwnd);
+        original = Native.Bounds(hwnd);
+        placement = Native.GetPlacement(hwnd);
+        target = Native.VisibleBounds(hwnd).Intersect(Native.Screen(hwnd));
         if (target.Width < 100 || target.Height < 50)
             throw new InvalidOperationException("Window is outside its display.");
     }
 
-    internal bool Active()
+    internal void Run(Task stop, Action<string> send)
     {
-        return Native.ProcessId(window) == processId && !Native.HasFrame(window);
+        // Keep Chrome in its ordinary window state. Its fullscreen handler
+        // otherwise resets the window to the monitor on every focus change.
+        IntPtr savedRegion = Native.CopyRegion(window);
+        int backdrop = 0;
+        bool changedBackdrop = false;
+        try
+        {
+            changedBackdrop = Native.DisableBackdrop(window, out backdrop);
+            Native.ChangeFrame(window, style & ~Native.Frame);
+            var frame = Native.Bounds(window);
+            var view = Native.Viewport(window);
+            int left = view.Left - frame.Left, top = view.Top - frame.Top;
+            if (left < 0 || top < 0 || frame.Right < view.Right || frame.Bottom < view.Bottom)
+                throw new InvalidOperationException("Unexpected Chrome viewport.");
+
+            // Chrome can discard a region during resize. Set the size first,
+            // restrict painting and hit testing, then move only the masked frame.
+            var fitted = new Rect {
+                Left = target.Left - left, Top = target.Top - top,
+                Right = target.Right + frame.Right - view.Right,
+                Bottom = target.Bottom + frame.Bottom - view.Bottom
+            };
+            Native.Resize(window, fitted);
+            Native.ShowOnly(window, left, top, target.Width, target.Height);
+            Native.Move(window, fitted);
+            if (!Matches(fitted) || !Native.Viewport(window).Equals(target))
+                return;
+            send("fitted");
+            while (!stop.Wait(200) && Native.ProcessId(window) == processId)
+            {
+                if (Native.IsIconic(window)) return;
+                if (!Matches(fitted))
+                {
+                    send("interrupted");
+                    stop.Wait(2000);
+                    return;
+                }
+            }
+        }
+        finally
+        {
+            try
+            {
+                if (Native.ProcessId(window) == processId)
+                {
+                    Native.Restore(window, style, original, placement);
+                    try { Native.SetRegion(window, ref savedRegion); }
+                    finally { if (changedBackdrop) Native.Backdrop(window, backdrop); }
+                }
+            }
+            finally
+            {
+                if (savedRegion != IntPtr.Zero) Native.DeleteObject(savedRegion);
+            }
+        }
     }
 
-    internal bool Fit(Task stop)
+    bool Matches(Rect fitted)
     {
-        // Chrome owns the fullscreen transition and the original restore
-        // placement. Adjust only the finished borderless window on its monitor.
-        var clock = Stopwatch.StartNew();
-        while (clock.ElapsedMilliseconds < 2000 && !stop.IsCompleted)
-        {
-            Rect actual;
-            if (Active() && Native.GetWindowRect(window, out actual) && actual.Equals(monitor))
-            {
-                if (Native.GetForegroundWindow() != window) return false;
-                Native.Position(window, target);
-                Thread.Sleep(30);
-                if (Active() && Native.GetWindowRect(window, out actual) && actual.Equals(target))
-                    return true;
-            }
-            Thread.Sleep(1);
-        }
-        return false;
+        Rect region;
+        const int SimpleRegion = 2;
+        return !Native.HasFrame(window) && Native.Bounds(window).Equals(fitted)
+            && Native.GetWindowRgnBox(window, out region) == SimpleRegion
+            && fitted.Left + region.Left == target.Left && fitted.Top + region.Top == target.Top
+            && region.Width == target.Width && region.Height == target.Height;
     }
 }
 
@@ -167,22 +203,151 @@ internal static class Native
         return id;
     }
 
-    internal static bool HasFrame(IntPtr window)
+    const int GWL_STYLE = -16, WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x40000;
+    internal const int Frame = WS_CAPTION | WS_THICKFRAME;
+    const int DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_SYSTEMBACKDROP_TYPE = 38, DWMSBT_NONE = 1;
+    const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 16,
+        SWP_FRAMECHANGED = 32, SWP_NOSENDCHANGING = 0x400;
+    const uint PreserveFocus = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING;
+
+    internal static int Style(IntPtr window) { return GetWindowLong(window, GWL_STYLE); }
+    internal static bool HasFrame(IntPtr window) { return (Style(window) & WS_CAPTION) != 0; }
+
+    internal static Rect Bounds(IntPtr window)
     {
-        const int GWL_STYLE = -16, WS_CAPTION = 0x00C00000;
-        return (GetWindowLong(window, GWL_STYLE) & WS_CAPTION) != 0;
+        Rect rect;
+        if (!GetWindowRect(window, out rect)) throw new InvalidOperationException("Window closed.");
+        return rect;
     }
 
-    internal static void Position(IntPtr window, Rect rect)
+    internal static Rect VisibleBounds(IntPtr window)
     {
-        // WM_WINDOWPOSCHANGING normally expands a fullscreen window back to
-        // the monitor. Keep focus and stacking order while applying exact bounds.
-        const uint SWP_NOZORDER = 4, SWP_NOACTIVATE = 16, SWP_NOSENDCHANGING = 0x400;
-        if (!SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, rect.Width, rect.Height,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING))
-            throw new InvalidOperationException("Cannot fit the player.");
+        Rect rect;
+        if (DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, out rect, 16) != 0)
+            throw new InvalidOperationException("Cannot measure the visible frame.");
+        return rect;
     }
 
+    // Measure the active page in physical pixels, including any bookmarks,
+    // side panels and display scaling. Never assume a fixed toolbar height.
+    internal static Rect Viewport(IntPtr window)
+    {
+        IntPtr child = IntPtr.Zero;
+        Rect largest = new Rect();
+        while ((child = FindWindowEx(window, child, "Chrome_RenderWidgetHostHWND", null)) != IntPtr.Zero)
+        {
+            if (!IsWindowVisible(child)) continue;
+            var view = Bounds(child);
+            if (view.Width * view.Height > largest.Width * largest.Height) largest = view;
+        }
+        if (largest.Width == 0) throw new InvalidOperationException("No Chrome viewport.");
+        return largest;
+    }
+
+    internal static bool DisableBackdrop(IntPtr window, out int previous)
+    {
+        // Windows 11 can draw Mica beyond the window region. Older versions
+        // do not support this attribute and have no system backdrop to reset.
+        if (DwmGetInt(window, DWMWA_SYSTEMBACKDROP_TYPE, out previous, 4) != 0) return false;
+        if (previous == DWMSBT_NONE) return false;
+        if (!Backdrop(window, DWMSBT_NONE)) throw new InvalidOperationException("Cannot disable backdrop.");
+        return true;
+    }
+
+    internal static bool Backdrop(IntPtr window, int value)
+    {
+        return DwmSetWindowAttribute(window, DWMWA_SYSTEMBACKDROP_TYPE, ref value, 4) == 0;
+    }
+
+    internal static IntPtr CopyRegion(IntPtr window)
+    {
+        var region = CreateRectRgn(0, 0, 0, 0);
+        if (region == IntPtr.Zero) throw new InvalidOperationException("Cannot allocate region.");
+        if (GetWindowRgn(window, region) != 0) return region;
+        DeleteObject(region);
+        return IntPtr.Zero;
+    }
+
+    internal static void SetRegion(IntPtr window, ref IntPtr region)
+    {
+        if (SetWindowRgn(window, region, true) == 0)
+            throw new InvalidOperationException("Cannot set window region.");
+        region = IntPtr.Zero; // Windows takes ownership on success.
+    }
+
+    internal static void ShowOnly(IntPtr window, int left, int top, int width, int height)
+    {
+        var region = CreateRectRgn(left, top, left + width, top + height);
+        if (region == IntPtr.Zero) throw new InvalidOperationException("Cannot allocate region.");
+        try { SetRegion(window, ref region); }
+        finally { if (region != IntPtr.Zero) DeleteObject(region); }
+    }
+
+    internal static void ChangeFrame(IntPtr window, int style)
+    {
+        if (SetWindowLong(window, GWL_STYLE, style) == 0 ||
+            !SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0,
+                PreserveFocus | SWP_FRAMECHANGED | SWP_NOSIZE | SWP_NOMOVE))
+            throw new InvalidOperationException("Cannot change window frame.");
+    }
+
+    internal static void Resize(IntPtr window, Rect rect)
+    {
+        if (!SetWindowPos(window, IntPtr.Zero, 0, 0, rect.Width, rect.Height, PreserveFocus | SWP_NOMOVE))
+            throw new InvalidOperationException("Cannot resize player.");
+    }
+
+    internal static void Move(IntPtr window, Rect rect)
+    {
+        if (!SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, 0, 0, PreserveFocus | SWP_NOSIZE))
+            throw new InvalidOperationException("Cannot position player.");
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Placement
+    {
+        internal int size, flags, show, minX, minY, maxX, maxY;
+        internal Rect normal;
+    }
+
+    internal static Placement GetPlacement(IntPtr window)
+    {
+        var placement = new Placement { size = Marshal.SizeOf(typeof(Placement)) };
+        if (!GetWindowPlacement(window, ref placement))
+            throw new InvalidOperationException("Cannot read window placement.");
+        return placement;
+    }
+
+    internal static void Restore(IntPtr window, int style, Rect rect, Placement placement)
+    {
+        SetWindowLong(window, GWL_STYLE, (Style(window) & ~Frame) | (style & Frame));
+        if (IsIconic(window))
+        {
+            // SetWindowPos would move the minimized icon, leaving Chrome's
+            // restore position at the temporary player coordinates.
+            const int SW_SHOWMINNOACTIVE = 7, WPF_RESTORETOMAXIMIZED = 2, SW_SHOWMAXIMIZED = 3;
+            placement.flags = placement.show == SW_SHOWMAXIMIZED ? WPF_RESTORETOMAXIMIZED : 0;
+            placement.show = SW_SHOWMINNOACTIVE;
+            SetWindowPlacement(window, ref placement);
+            return;
+        }
+        SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, rect.Width, rect.Height,
+            PreserveFocus | SWP_FRAMECHANGED);
+    }
+
+    [DllImport("user32")] static extern bool GetWindowPlacement(IntPtr window, ref Placement placement);
+    [DllImport("user32")] static extern bool SetWindowPlacement(IntPtr window, ref Placement placement);
+    [DllImport("user32")] internal static extern bool IsIconic(IntPtr window);
+    [DllImport("user32")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32")] static extern int SetWindowLong(IntPtr window, int index, int style);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr window, IntPtr child, string name, string title);
+    [DllImport("user32")] static extern int GetWindowRgn(IntPtr window, IntPtr region);
+    [DllImport("user32")] internal static extern int GetWindowRgnBox(IntPtr window, out Rect region);
+    [DllImport("user32")] static extern int SetWindowRgn(IntPtr window, IntPtr region, bool redraw);
+    [DllImport("gdi32")] static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("gdi32")] internal static extern bool DeleteObject(IntPtr obj);
+    [DllImport("dwmapi", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetInt(IntPtr window, int attribute, out int value, int size);
+    [DllImport("dwmapi")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
     [DllImport("user32")] internal static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
     [DllImport("user32")] internal static extern IntPtr GetForegroundWindow();
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint id);

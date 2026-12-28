@@ -16,8 +16,8 @@ export function installWindowHost(preferences: Preferences) {
     const { windowId, id } = tab;
     let host: chrome.runtime.Port | undefined;
     let closed = false;
+    let fitted = false;
     let original: "normal" | "maximized" | undefined;
-    let transition: Promise<unknown> | undefined;
 
     async function activeWindow() {
       const win = await chrome.windows.get(windowId, { populate: true });
@@ -31,38 +31,34 @@ export function installWindowHost(preferences: Preferences) {
       return win;
     }
 
-    async function restore() {
-      if (!transition || !original) return;
-      await transition;
-      const current = await chrome.windows.get(windowId);
-      if (current.state === "fullscreen")
-        await chrome.windows.update(windowId, { state: original });
-    }
-
     function end(notifyPage: boolean) {
       if (closed) return;
       closed = true;
       if (sessions.get(windowId)?.end === end) sessions.delete(windowId);
-      // Chrome owns restoration even if the native process exits unexpectedly.
-      void restore().catch(() => {
-        /* The user can close the entire window. */
-      });
       if (host) host.postMessage({ action: "restore" });
       if (notifyPage) page.postMessage("restore");
     }
 
     async function onHostMessage(message: unknown) {
-      if (closed || transition) return;
-      if (message === "ready-v2") {
-        if (await activeWindow()) host?.postMessage({ action: "prepare" });
-        else end(false);
-      } else if (message === "prepared") {
+      if (closed) return;
+      if (message === "ready-v3") {
         const win = await activeWindow();
-        if (win?.state !== "normal" && win?.state !== "maximized")
-          return end(false);
-        original = win.state;
-        transition = chrome.windows.update(windowId, { state: "fullscreen" });
-        await transition;
+        if (win?.state === "normal" || win?.state === "maximized") {
+          original = win.state;
+          host?.postMessage({ action: "prepare" });
+        } else end(false);
+      } else if (message === "fitted") {
+        fitted = true;
+      } else if (message === "interrupted" && original) {
+        // F11 saves the temporary layout as Chrome's restore placement.
+        // Leave browser fullscreen before the helper restores the frame.
+        const win = await chrome.windows.get(windowId);
+        if (!closed && win.state === "fullscreen")
+          await chrome.windows.update(windowId, { state: original });
+        end(true);
+      } else {
+        // Older hosts relied on Chrome's monitor-wide fullscreen state.
+        end(false);
       }
     }
 
@@ -82,7 +78,7 @@ export function installWindowHost(preferences: Preferences) {
         void chrome.runtime.lastError;
         host = undefined;
         // No helper means tab-only playback. Never move the tab elsewhere.
-        if (transition) end(true);
+        if (fitted) end(true);
       });
     }
 

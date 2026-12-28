@@ -109,7 +109,6 @@ window.addEventListener(
   true,
 );
 window.addEventListener("pagehide", () => session.exit());
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) session.exit();
-});
+// A covered window can become hidden while its tab is still active.
+// The worker handles actual tab changes through chrome.tabs.onActivated.
 document.addEventListener("scs:restore", () => session.exit());

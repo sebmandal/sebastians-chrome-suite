@@ -21,13 +21,15 @@ function frame() {
   ) as {
     handle: number;
     caption: boolean;
-    bounds: number[];
+    focused: boolean;
+    backdrop: number | null;
+    bounds: [number, number, number, number];
     outer: number[];
   };
 }
 
 test(
-  "Windows keeps the same uncropped HWND and visible frame",
+  "Windows preserves the player, visible bounds and focus across window switches",
   { skip: process.platform !== "win32", timeout: 30000 },
   async (t) => {
     const dir = resolve(process.env.SUITE_EXTENSION_DIR || "dist");
@@ -68,22 +70,92 @@ test(
       }),
     );
     await page.goto("https://player.test/");
+    const { player, other } = await worker.evaluate(async () => {
+      const player = (await chrome.windows.getLastFocused()).id!;
+      const other = (await chrome.windows.create({ url: "about:blank" }))!.id!;
+      await chrome.windows.update(other, {
+        left: 920,
+        top: 40,
+        width: 360,
+        height: 400,
+      });
+      await chrome.windows.update(player, { focused: true });
+      return { player, other };
+    });
     const before = frame();
-    assert(before.caption);
-    await page.click("button");
-    await page.waitForFunction(
-      () => innerWidth === outerWidth && innerHeight === outerHeight,
-    );
-    const during = frame();
-    assert.equal(during.handle, before.handle);
-    assert.equal(during.caption, false);
-    assert.deepEqual(during.bounds, before.bounds);
-    assert.deepEqual(during.outer, before.bounds);
+    assert.ok(before.caption && before.focused);
+
+    async function enter() {
+      await page.click("button");
+      await page.waitForFunction(
+        ([left, top, right, bottom]) =>
+          !!document.fullscreenElement &&
+          Math.abs(innerWidth * devicePixelRatio - (right - left)) <= 1 &&
+          Math.abs(innerHeight * devicePixelRatio - (bottom - top)) <= 1,
+        before.bounds,
+      );
+      const during = frame();
+      assert.equal(during.handle, before.handle);
+      assert.equal(during.caption, false);
+      assert.deepEqual(during.bounds, before.bounds);
+      if (during.backdrop !== null) assert.equal(during.backdrop, 1);
+      return during;
+    }
+
+    const during = await enter();
+    const viewport = () =>
+      page.evaluate(() => [
+        innerWidth,
+        innerHeight,
+        !!document.fullscreenElement,
+      ]);
+    const expected = await viewport();
+    await page.evaluate(() => {
+      document.body.dataset.resize = "0";
+      window.addEventListener("resize", () => {
+        document.body.dataset.resize = "1";
+      });
+    });
+    for (const id of [other, player, other, player]) {
+      await worker.evaluate(async (id) => {
+        await chrome.windows.update(id, { focused: true });
+      }, id);
+      assert.deepEqual(frame(), { ...during, focused: id === player });
+      assert.deepEqual(await viewport(), expected);
+      assert.equal(await page.getAttribute("body", "data-resize"), "0");
+      const win = await worker.evaluate((id) => chrome.windows.get(id), player);
+      assert.equal(win.state, "normal");
+    }
     await page.keyboard.press("Escape");
-    await page.waitForFunction(
-      () => !document.fullscreenElement && innerHeight < outerHeight,
+    await page.waitForFunction(() => !document.fullscreenElement);
+    assert.deepEqual(frame(), before);
+
+    // Exiting while another window has focus must not activate the player.
+    await enter();
+    await worker.evaluate(
+      (id) => chrome.windows.update(id, { focused: true }),
+      other,
+    );
+    await page.evaluate(() => document.exitFullscreen());
+    assert.deepEqual(frame(), { ...before, focused: false });
+    await worker.evaluate(
+      (id) => chrome.windows.update(id, { focused: true }),
+      player,
+    );
+    await enter();
+    await worker.evaluate(
+      (id) => chrome.windows.update(id, { state: "minimized" }),
+      player,
+    );
+    await page.waitForFunction(() => !document.fullscreenElement, undefined, {
+      polling: 100,
+    });
+    await worker.evaluate(
+      (id) => chrome.windows.update(id, { state: "normal", focused: true }),
+      player,
     );
     assert.deepEqual(frame(), before);
+    await worker.evaluate((id) => chrome.windows.remove(id), other);
     assert.equal(context.pages().length, 1);
   },
 );

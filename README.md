@@ -34,9 +34,9 @@ After editing code, run `npm run build`, click the extension's reload button in 
 
 ## Use
 
-**In-window fullscreen.** Click a player's fullscreen button. On Windows with the helper installed, Chrome hides the tab strip, navigation controls and title bar in the same window. The helper measures the visible frame in physical pixels, waits for Chrome to enter fullscreen and calls [SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) to fit it to the original footprint. If Chrome straddles two displays, the player stays on the display containing the largest part of the window.
+**In-window fullscreen.** Click a player's fullscreen button. On Windows the helper keeps Chrome in its normal or maximized state, so switching windows leaves playback in place. It measures the page and the visible window in physical pixels and hides the frame. It uses a [Windows region](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowrgn) to limit drawing and mouse input to the original visible rectangle. Chrome's hidden toolbar still takes up space outside that rectangle. The helper turns off the window's system backdrop during playback to prevent blur on adjacent displays.
 
-Press Esc or use the player's exit button to restore Chrome. Resize before entering fullscreen. Shift-click fullscreen to use the whole display. Chrome may briefly show its fullscreen transition or exit hint. If the extension is interrupted during playback, F11 restores Chrome's controls.
+Press Esc or use the player's exit button to restore Chrome. Changing tabs or minimizing the player also restores the browser controls. Resize before entering fullscreen. If Chrome spans displays, the player stays on the display containing the largest part of the window. Shift-click fullscreen to use the whole display.
 
 Without the Windows helper, including on macOS, playback fills the tab and browser controls remain visible. Neither mode detaches the tab.
 
@@ -62,7 +62,7 @@ npm run format:check
 
 `npm run check` type-checks the project, runs unit tests, builds the extension and loads it into a temporary Chromium profile. Browser tests use intercepted HTTPS fixtures. They check event order and cancellation, viewport resizing, native fullscreen, iframe coordination and settings. They do not exercise the operating system's shortcut routing or third-party streaming services.
 
-For a live desktop check on Windows, set `SUITE_EXTENSION_DIR` to the folder you registered with the helper, then run `npm run test:windows`. This opens a temporary Chrome for Testing profile on your desktop. Keep it focused during the test. The test checks the same tab, window, borderless video size and Escape restoration. Run the regular checks first.
+For a live desktop check on Windows, set `SUITE_EXTENSION_DIR` to the folder you registered with the helper, then run `npm run test:windows`. This opens a temporary Chrome for Testing profile. Let the test switch focus between its two windows. It checks the visible bounds, viewport size, resize events and focus, then verifies restoration after Escape, background exit and minimization. Run the regular checks first.
 
 ## Add a module
 
