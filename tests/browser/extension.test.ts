@@ -1,0 +1,200 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { chromium, type Page, type Frame } from "playwright";
+import { setTimeout as delay } from "node:timers/promises";
+
+const fixture = `<!doctype html>
+<style>
+  body { margin: 24px; height: 150vh; }
+  section { transform: translateX(10px); overflow: hidden; width: 230px; }
+  #player { width: 200px; height: 100px; background: navy; }
+  video { width: 100%; height: 60px; }
+</style>
+<section><div id="player"><video></video><button id="toggle">Fullscreen</button></div></section>
+<input id="search" aria-label="Search">
+<script>
+  const player = document.querySelector("#player");
+  document.querySelector("#toggle").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else player.requestFullscreen();
+  };
+  const stopEarly = location.pathname === "/stop";
+  (stopEarly ? document : window).addEventListener("keydown", event => {
+    if (stopEarly) event.stopPropagation();
+    window.observed = {trusted:event.isTrusted, before:event.defaultPrevented};
+    if (!event.defaultPrevented && (event.ctrlKey || event.metaKey) && event.key === "k") {
+      document.querySelector("#search").focus();
+    }
+    setTimeout(() => document.body.dataset.event = JSON.stringify({
+      ...window.observed, after:event.defaultPrevented, key:event.key
+    }), 0);
+  });
+</script>`;
+
+async function press(page: Page | Frame, key: string, expected: boolean) {
+  await page.locator("button").focus();
+  await page.evaluate(() => {
+    delete document.body.dataset.event;
+  });
+  await page.locator("button").press(key);
+  const letter = key.split("+").at(-1)!.toLowerCase();
+  await page.waitForFunction(
+    (letter) =>
+      document.body.dataset.event &&
+      JSON.parse(document.body.dataset.event).key.toLowerCase() === letter,
+    letter,
+    { timeout: 3000 },
+  );
+  const seen = JSON.parse(
+    (await page.locator("body").getAttribute("data-event"))!,
+  );
+  assert.deepEqual(seen, {
+    trusted: true,
+    before: false,
+    after: expected,
+    key: seen.key,
+  });
+  if (expected)
+    assert(
+      await page
+        .locator("#search")
+        .evaluate((input) => document.activeElement === input),
+    );
+}
+
+test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
+  const path = resolve("dist");
+  const context = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    headless: true,
+    args: ["--disable-extensions-except=" + path, "--load-extension=" + path],
+  });
+  t.after(() => context.close());
+  const errors: string[] = [];
+  context.on("page", (page) =>
+    page.on("pageerror", (err) => errors.push(err.message)),
+  );
+  const worker =
+    context.serviceWorkers()[0] ??
+    (await context.waitForEvent("serviceworker", { timeout: 8000 }));
+  const registrations = () =>
+    worker.evaluate(async () =>
+      (await chrome.scripting.getRegisteredContentScripts())
+        .map((s) => s.id)
+        .sort(),
+    );
+  for (
+    let attempt = 0;
+    attempt < 50 && (await registrations()).length < 2;
+    attempt++
+  )
+    await delay(100);
+  assert.deepEqual(await registrations(), ["site-shortcuts", "windowed"]);
+  // Intercept all HTTP traffic so the test runs offline and exercises real origins.
+  await context.route(/^https?:/, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: route.request().url().endsWith("/embed")
+        ? '<iframe src="https://player.test/" allowfullscreen></iframe>'
+        : fixture,
+    }),
+  );
+  const page = await context.newPage();
+  page.setDefaultTimeout(4000);
+  await page.goto("https://suite.test/");
+
+  await t.test(
+    "site receives the trusted shortcut first, other shortcuts remain untouched",
+    async () => {
+      await press(page, "Control+k", true);
+      await press(page, "Meta+k", true);
+      await press(page, "Control+Shift+k", false);
+      await press(page, "k", false);
+    },
+  );
+  await t.test(
+    "document handlers can stop bubbling without triggering browser search",
+    async () => {
+      await page.goto("https://suite.test/stop");
+      await press(page, "Control+k", true);
+      await press(page, "Meta+k", true);
+    },
+  );
+  await t.test("Shift-click uses native fullscreen", async () => {
+    await page.goto("https://suite.test/");
+    await page.click("button", { modifiers: ["Shift"] });
+    await page.waitForFunction(() =>
+      document.querySelector("#player:fullscreen"),
+    );
+    assert.equal(await page.locator("[data-scs-player]").count(), 0);
+    await page.evaluate(() => document.exitFullscreen());
+    await page.waitForFunction(() => !document.fullscreenElement);
+  });
+  await t.test(
+    "player tracks the viewport and restores on escape or player exit",
+    async () => {
+      await page.goto("https://suite.test/");
+      const player = page.locator("#player");
+      const original = await player.boundingBox();
+      await page.click("button");
+      for (const size of [
+        { width: 1050, height: 660 },
+        { width: 720, height: 580 },
+      ]) {
+        await page.setViewportSize(size);
+        assert.deepEqual(await player.boundingBox(), { x: 0, y: 0, ...size });
+        assert.equal(
+          await page.evaluate(() => document.fullscreenElement?.id),
+          "player",
+        );
+      }
+      await page.keyboard.press("Escape");
+      assert.deepEqual(await player.boundingBox(), original);
+      await page.click("button");
+      await page.click("button");
+      assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+      await page.click("button");
+      await player.evaluate((el) => el.remove());
+      await page.waitForFunction(() => !document.fullscreenElement);
+      assert.equal(await page.locator("[data-scs-ancestor]").count(), 0);
+    },
+  );
+  await t.test(
+    "cross-origin player expands and restores its frame",
+    async () => {
+      await page.goto("https://suite.test/embed");
+      const frame = page.frame({ url: "https://player.test/" })!;
+      await press(frame, "Control+k", true);
+      await frame.click("button");
+      await page.waitForFunction(
+        () => document.fullscreenElement?.tagName === "IFRAME",
+      );
+      assert.deepEqual(await page.locator("iframe").boundingBox(), {
+        x: 0,
+        y: 0,
+        ...page.viewportSize(),
+      });
+      await frame.click("button");
+      await page.waitForFunction(() => !document.fullscreenElement);
+    },
+  );
+  await t.test("popup persists module choices independently", async () => {
+    const popup = await context.newPage();
+    popup.setDefaultTimeout(4000);
+    await popup.goto(new URL("popup.html", worker.url()).href);
+    const control = popup.getByRole("switch", { name: "Website shortcuts" });
+    assert.equal(await control.isChecked(), true);
+    await control.click();
+    await popup.getByText(/Saved/).waitFor();
+    assert.deepEqual(await registrations(), ["windowed"]);
+    await popup.reload();
+    assert.equal(await control.isChecked(), false);
+    await page.goto("https://suite.test/");
+    await press(page, "Control+k", false);
+    await control.click();
+    await popup.getByText(/Saved/).waitFor();
+    assert.deepEqual(await registrations(), ["site-shortcuts", "windowed"]);
+  });
+  assert.deepEqual(errors, []);
+});
