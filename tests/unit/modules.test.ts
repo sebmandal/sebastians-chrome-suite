@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSuite } from "../../src/core/suite.ts";
 import { catalog } from "../../src/catalog.ts";
+import { planRegistration } from "../../src/chrome/registration.ts";
 import { createFullscreen } from "../../src/modules/windowed/core.ts";
 import {
   installShortcuts,
@@ -107,4 +108,51 @@ test("the suite applies opt-outs, rejects unknown modules and rolls back a faile
     /write failed/,
   );
   assert.deepEqual(states, [["site-shortcuts"], [], ["site-shortcuts"]]);
+});
+
+test("registration keeps the bridge isolated in the top frame and the player in every page frame", () => {
+  const { add, update, remove } = planRegistration(catalog, [
+    "site-shortcuts",
+    "retired",
+  ]);
+  assert.deepEqual(remove, ["retired"]);
+  assert.deepEqual(
+    update.map((script) => script.id),
+    ["site-shortcuts"],
+  );
+  assert.equal(update[0]?.world, "ISOLATED");
+  assert.deepEqual(
+    add.map(({ id, world, allFrames, matchOriginAsFallback }) => [
+      id,
+      world,
+      allFrames,
+      matchOriginAsFallback,
+    ]),
+    [
+      ["windowed-bridge", "ISOLATED", false, false],
+      ["windowed", "MAIN", true, true],
+    ],
+  );
+});
+
+test("an interrupted registration restores the previous scripts without saving a preference", async () => {
+  const applied: string[][] = [];
+  const suite = createSuite(
+    catalog,
+    {
+      disabled: async () => ["site-shortcuts"],
+      saveDisabled: async () => assert.fail("a failed change must not persist"),
+    },
+    {
+      async apply(enabled) {
+        applied.push(enabled.map(({ id }) => id));
+        if (applied.length === 1) throw new Error("registration interrupted");
+      },
+    },
+  );
+  await assert.rejects(
+    suite.setEnabled("site-shortcuts", true),
+    /registration interrupted/,
+  );
+  assert.deepEqual(applied, [["windowed", "site-shortcuts"], ["windowed"]]);
 });

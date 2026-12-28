@@ -155,6 +155,39 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
     },
   );
   await t.test(
+    "activating tabs in another window leaves this player mounted",
+    async () => {
+      const before = await inspect(tabId);
+      await page.click("button");
+      await page.waitForFunction(() => !!document.fullscreenElement);
+      const other = await worker.evaluate(async () => {
+        const win = await chrome.windows.create({
+          url: "about:blank",
+          focused: true,
+        });
+        return win!.id!;
+      });
+      try {
+        await worker.evaluate(
+          (windowId) =>
+            chrome.tabs.create({ windowId, active: true, url: "about:blank" }),
+          other,
+        );
+        // Allow the bridge's deferred blur check to run before returning focus.
+        await delay(250);
+        assert.deepEqual(await inspect(tabId), before);
+        assert.equal(
+          await page.evaluate(() => document.fullscreenElement?.id),
+          "player",
+        );
+      } finally {
+        await worker.evaluate((id) => chrome.windows.remove(id), other);
+        await page.bringToFront();
+        await page.keyboard.press("Escape");
+      }
+    },
+  );
+  await t.test(
     "site receives the trusted shortcut first, other shortcuts remain untouched",
     async () => {
       await press(page, "Control+k", true);

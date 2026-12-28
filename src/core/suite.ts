@@ -21,24 +21,25 @@ export function createSuite(
   preferences: Preferences,
   runtime: Runtime,
 ) {
-  const enabled = (disabled: string[]) =>
-    catalog.filter((plugin) => !disabled.includes(plugin.id));
+  const apply = (disabled: Set<string>) =>
+    runtime.apply(catalog.filter(({ id }) => !disabled.has(id)));
+
   return {
     async refresh() {
-      await runtime.apply(enabled(await preferences.disabled()));
+      await apply(new Set(await preferences.disabled()));
     },
     async setEnabled(id: string, on: boolean) {
       if (!catalog.some((plugin) => plugin.id === id))
         throw new Error("Unknown module");
-      const before = await preferences.disabled();
+      const before = new Set(await preferences.disabled());
       const after = new Set(before);
       if (on) after.delete(id);
       else after.add(id);
       try {
-        await runtime.apply(enabled([...after]));
+        await apply(after);
         await preferences.saveDisabled([...after]);
       } catch (error) {
-        await runtime.apply(enabled(before));
+        await apply(before);
         throw error;
       }
     },

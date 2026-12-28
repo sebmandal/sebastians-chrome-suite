@@ -65,6 +65,9 @@ internal static class Host
 
 internal sealed class PlayerWindow
 {
+    const int CheckIntervalMs = 200;
+    const int RestoreTimeoutMs = 2000;
+
     readonly IntPtr window;
     readonly uint processId;
     readonly Rect original, target;
@@ -93,52 +96,68 @@ internal sealed class PlayerWindow
         try
         {
             changedBackdrop = Native.DisableBackdrop(window, out backdrop);
-            Native.ChangeFrame(window, style & ~Native.Frame);
-            var frame = Native.Bounds(window);
-            var view = Native.Viewport(window);
-            int left = view.Left - frame.Left, top = view.Top - frame.Top;
-            if (left < 0 || top < 0 || frame.Right < view.Right || frame.Bottom < view.Bottom)
-                throw new InvalidOperationException("Unexpected Chrome viewport.");
-
-            // Chrome can discard a region during resize. Set the size first,
-            // restrict painting and hit testing, then move only the masked frame.
-            var fitted = new Rect {
-                Left = target.Left - left, Top = target.Top - top,
-                Right = target.Right + frame.Right - view.Right,
-                Bottom = target.Bottom + frame.Bottom - view.Bottom
-            };
-            Native.Resize(window, fitted);
-            Native.ShowOnly(window, left, top, target.Width, target.Height);
-            Native.Move(window, fitted);
+            Rect fitted = FitViewport();
             if (!Matches(fitted) || !Native.Viewport(window).Equals(target))
                 return;
             send("fitted");
-            while (!stop.Wait(200) && Native.ProcessId(window) == processId)
-            {
-                if (Native.IsIconic(window)) return;
-                if (!Matches(fitted))
-                {
-                    send("interrupted");
-                    stop.Wait(2000);
-                    return;
-                }
-            }
+            WaitForExit(fitted, stop, send);
         }
         finally
         {
-            try
-            {
-                if (Native.ProcessId(window) == processId)
-                {
-                    Native.Restore(window, style, original, placement);
-                    try { Native.SetRegion(window, ref savedRegion); }
-                    finally { if (changedBackdrop) Native.Backdrop(window, backdrop); }
-                }
-            }
-            finally
-            {
-                if (savedRegion != IntPtr.Zero) Native.DeleteObject(savedRegion);
-            }
+            Restore(savedRegion, changedBackdrop, backdrop);
+        }
+    }
+
+    Rect FitViewport()
+    {
+        Native.ChangeFrame(window, style & ~Native.Frame);
+        Rect frame = Native.Bounds(window);
+        Rect view = Native.Viewport(window);
+        int left = view.Left - frame.Left, top = view.Top - frame.Top;
+        int right = frame.Right - view.Right, bottom = frame.Bottom - view.Bottom;
+        if (left < 0 || top < 0 || right < 0 || bottom < 0)
+            throw new InvalidOperationException("Unexpected Chrome viewport.");
+
+        // Chrome can discard a region during resize. Set the size first,
+        // restrict painting and hit testing, then move only the masked frame.
+        var fitted = new Rect {
+            Left = target.Left - left, Top = target.Top - top,
+            Right = target.Right + right, Bottom = target.Bottom + bottom
+        };
+        Native.Resize(window, fitted);
+        Native.ShowOnly(window, left, top, target.Width, target.Height);
+        Native.Move(window, fitted);
+        return fitted;
+    }
+
+    void WaitForExit(Rect fitted, Task stop, Action<string> send)
+    {
+        while (!stop.Wait(CheckIntervalMs) && Native.ProcessId(window) == processId)
+        {
+            if (Native.IsIconic(window)) return;
+            if (Matches(fitted)) continue;
+
+            // Give the worker time to undo F11 before restoring normal placement.
+            send("interrupted");
+            stop.Wait(RestoreTimeoutMs);
+            return;
+        }
+    }
+
+    void Restore(IntPtr savedRegion, bool changedBackdrop, int backdrop)
+    {
+        bool ownsWindow = Native.ProcessId(window) == processId;
+        try
+        {
+            if (!ownsWindow) return;
+            Native.Restore(window, style, original, placement);
+            Native.SetRegion(window, ref savedRegion);
+        }
+        finally
+        {
+            // SetRegion clears the handle when Windows takes ownership.
+            if (savedRegion != IntPtr.Zero) Native.DeleteObject(savedRegion);
+            if (ownsWindow && changedBackdrop) Native.Backdrop(window, backdrop);
         }
     }
 
