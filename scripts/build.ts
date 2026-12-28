@@ -40,6 +40,7 @@ await build({
 });
 await copyFile("src/chrome/popup.html", "dist/popup.html");
 await cp("src/chrome/icons", "dist/icons", { recursive: true });
+await copyFile("LICENSE", "dist/LICENSE");
 await copyFile("THIRD_PARTY_NOTICES.txt", "dist/THIRD_PARTY_NOTICES.txt");
 await writeFile("dist/manifest.json", JSON.stringify(manifest, null, 2) + "\n");
 console.log("Load unpacked from " + resolve("dist"));

@@ -1,12 +1,16 @@
 # Sebastian's Chrome Suite
 
-A Manifest V3 extension for Chrome 123 or newer. Both modules start enabled. Click the green window icon to turn either one off, then reload open tabs.
+Keep fullscreen videos inside your Chrome window and let websites handle Ctrl+K or Cmd+K. The extension works with Chrome 123 or newer.
+
+Both modules start enabled. Click the green window icon to turn either one off, then reload open tabs.
 
 ## Install
 
-If you already have the built `dist` folder, skip the build. Otherwise use Node.js 24 or later and run these commands in the repository root.
+To build from source, install Node.js 24 or later and run the following commands.
 
 ```sh
+git clone https://github.com/sebmandal/sebastians-chrome-suite.git
+cd sebastians-chrome-suite
 npm ci
 npm run build
 ```
@@ -55,7 +59,9 @@ For a manual smoke test, try Ctrl+K or Cmd+K on a site with a command palette, t
 
 [The suite core](src/core/suite.ts) owns enablement and rollback. It talks to preferences and runtime ports. [Chrome adapters](src/chrome/registration.ts) provide storage and script registration. The worker serializes changes. The keyboard module supplies a shortcut policy to its keyboard port. The fullscreen module manages sessions through a player view port.
 
-## Windowed provenance
+## License and credits
+
+Sebastian's Chrome Suite uses the [ISC license](LICENSE). The package is marked private to prevent accidental npm publication.
 
 The fullscreen module is a selective TypeScript fork of [Michiel Dral's Windowed](https://github.com/dralletje/Windowed/tree/766adb810bc0f1cf4917a1866d9e93f121cc24aa). It adapts the in-window styles, ancestor traversal and fullscreen hooks. The suite replaces the popup and background worker and omits pop-out windows and picture-in-picture. The shortcut module is independent.
 

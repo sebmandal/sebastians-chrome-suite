@@ -1,6 +1,9 @@
 {
   "name": "sebastians-chrome-suite",
   "version": "0.1.0",
+  "license": "ISC",
+  "repository": "github:sebmandal/sebastians-chrome-suite",
+  "description": "Keep fullscreen players in the current Chrome tab and let sites handle Ctrl+K and Cmd+K.",
   "scripts": {
     "test": "node --test tests/unit/*.test.ts",
     "build": "node scripts/build.ts",
