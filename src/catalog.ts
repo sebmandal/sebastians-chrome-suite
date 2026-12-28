@@ -5,7 +5,7 @@ export const catalog: readonly Plugin[] = [
     id: "windowed",
     label: "In-window fullscreen",
     detail:
-      "Hide tabs and the address bar while watching. Shift-click fullscreen to use the whole display.",
+      "Stay in this window. The Windows helper hides the entire frame. Shift-click for the whole display.",
     context: "page",
     bridge: true,
   },

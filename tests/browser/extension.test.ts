@@ -94,7 +94,6 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
   assert.deepEqual(await registrations(), scripts);
   const inspect = (id: number) =>
     worker.evaluate(async (id) => {
-      // Read both in one snapshot. The popup can close between tabs.get and windows.get.
       const windows = await chrome.windows.getAll({ populate: true });
       const win = windows.find((win) => win.tabs?.some((tab) => tab.id === id));
       const tab = win?.tabs?.find((tab) => tab.id === id);
@@ -112,16 +111,6 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
         pinned: tab.pinned,
       };
     }, id);
-  async function waitForWindow(id: number, type: string) {
-    for (let i = 0; i < 80; i++) {
-      const state = await inspect(id);
-      if (state?.type === type && state.active) return state;
-      await delay(50);
-    }
-    throw new Error(
-      "Expected " + type + " window, got " + JSON.stringify(await inspect(id)),
-    );
-  }
   // Intercept all HTTP traffic so the test runs offline and exercises real origins.
   await context.route(/^https?:/, (route) =>
     route.fulfill({
@@ -139,33 +128,32 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
       (await chrome.tabs.query({ active: true, currentWindow: true }))[0]!.id!,
   );
   await t.test(
-    "moves the live tab to a toolbar-free window at the original bounds and back",
+    "keeps the same live tab and window through fullscreen and Escape",
     async () => {
-      await worker.evaluate(async (id) => {
-        const { windowId } = await chrome.tabs.get(id);
-        await chrome.windows.update(windowId, {
-          left: 60,
-          top: 45,
-          width: 660,
-          height: 480,
-        });
-      }, tabId);
-      const before = await waitForWindow(tabId, "normal");
+      const before = await inspect(tabId);
+      assert.ok(before);
       await page.evaluate(() => (document.body.dataset.live = "still here"));
+      const created: Page[] = [];
+      const track = (opened: Page) => {
+        created.push(opened);
+      };
+      context.on("page", track);
       await page.click("button");
-      const popup = await waitForWindow(tabId, "popup");
-      assert.notEqual(popup.windowId, before.windowId);
-      for (const field of ["left", "top", "width", "height"] as const)
-        assert.equal(popup[field], before[field]);
+      await page.waitForFunction(
+        () => document.fullscreenElement?.id === "player",
+      );
+      await delay(250);
+      assert.deepEqual(await inspect(tabId), before);
       await page.keyboard.press("Escape");
-      assert.deepEqual(await waitForWindow(tabId, "normal"), before);
+      assert.deepEqual(await inspect(tabId), before);
+      context.off("page", track);
+      assert.equal(created.length, 0);
       assert.equal(
         await page.locator("body").getAttribute("data-live"),
         "still here",
       );
     },
   );
-
   await t.test(
     "site receives the trusted shortcut first, other shortcuts remain untouched",
     async () => {
@@ -200,7 +188,6 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
       const player = page.locator("#player");
       const original = await player.boundingBox();
       await page.click("button");
-      await waitForWindow(tabId, "popup");
       for (const size of [
         { width: 1050, height: 660 },
         { width: 720, height: 580 },
@@ -213,7 +200,6 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
         );
       }
       await page.keyboard.press("Escape");
-      await waitForWindow(tabId, "normal");
       assert.deepEqual(await player.boundingBox(), original);
       await page.click("button");
       await page.click("button");
@@ -286,7 +272,6 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
       const frame = page.frame({ url: "https://player.test/" })!;
       await press(frame, "Control+k", true);
       await frame.click("button");
-      await waitForWindow(tabId, "popup");
       await page.waitForFunction(
         () => document.fullscreenElement?.tagName === "IFRAME",
       );
@@ -297,7 +282,6 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
       });
       await frame.click("button");
       await page.waitForFunction(() => !document.fullscreenElement);
-      await waitForWindow(tabId, "normal");
     },
   );
   await t.test(
@@ -369,14 +353,17 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
         await chrome.tabs.update(id, { pinned: true });
       }, tabId);
       await page.click("button");
-      const popup = await waitForWindow(tabId, "popup");
+      const original = await inspect(tabId);
+      assert.ok(original);
       const size = { left: 50, top: 50, width: 650, height: 450 };
       await worker.evaluate(
         async ({ id, size }) => chrome.windows.update(id, size),
-        { id: popup.windowId, size },
+        { id: original.windowId, size },
       );
       await page.keyboard.press("Escape");
-      const result = await waitForWindow(tabId, "normal");
+      const result = await inspect(tabId);
+      assert.ok(result);
+      assert.equal(result.windowId, original.windowId);
       assert.equal(result.pinned, true);
       for (const field of ["left", "top", "width", "height"] as const)
         assert.equal(result[field], size[field]);
@@ -386,9 +373,39 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
     "navigating away from a player restores Chrome's navigation",
     async () => {
       await page.click("button");
-      await waitForWindow(tabId, "popup");
       await page.goto("https://suite.test/other");
-      await waitForWindow(tabId, "normal");
+      assert.equal((await inspect(tabId))?.type, "normal");
+      assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+    },
+  );
+  await t.test(
+    "switching tabs restores the normal player in place",
+    async () => {
+      const original = await inspect(tabId);
+      await page.click("button");
+      await page.waitForFunction(() => !!document.fullscreenElement);
+      assert.ok(original);
+      const other = await worker.evaluate(
+        async (windowId) =>
+          (
+            await chrome.tabs.create({
+              windowId,
+              active: true,
+              url: "about:blank",
+            })
+          ).id!,
+        original.windowId,
+      );
+      await page.waitForFunction(() => !document.fullscreenElement, undefined, {
+        polling: 100,
+        timeout: 2000,
+      });
+      await worker.evaluate((id) => chrome.tabs.remove(id), other);
+      await page.bringToFront();
+      // Playwright applies its default viewport when creating the second tab.
+      const restored = await inspect(tabId);
+      assert.equal(restored?.windowId, original.windowId);
+      assert.equal(restored?.active, true);
     },
   );
   assert.deepEqual(errors, []);

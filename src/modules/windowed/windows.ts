@@ -1,103 +1,110 @@
-// Only the worker has access to these APIs. Keep the return address in session
-// storage so it survives the worker going idle during a long video.
-interface ReturnAddress {
-  popupId: number;
-  windowId: number;
-  index: number;
-  pinned: boolean;
-  groupId: number;
-}
+import type { Preferences } from "../../core/suite.ts";
 
-const key = (id: number) => "player:" + id;
+type Session = { id: number; end: (notifyPage: boolean) => void };
 
-function bounds({ left, top, width, height }: chrome.windows.Window) {
-  return { left, top, width, height };
-}
+export function installWindowHost(preferences: Preferences) {
+  const sessions = new Map<number, Session>();
 
-async function openPlayer(tab: chrome.tabs.Tab & { id: number }) {
-  const source = await chrome.windows.get(tab.windowId);
-  if (
-    !tab.active ||
-    source.type !== "normal" ||
-    source.state === "minimized" ||
-    source.state === "fullscreen"
-  )
-    return;
-  const popup = await chrome.windows.create({
-    tabId: tab.id,
-    type: "popup",
-    focused: true,
-    incognito: source.incognito,
-    ...bounds(source),
-  });
-  if (popup?.id == null) return;
-  const address: ReturnAddress = {
-    popupId: popup.id,
-    windowId: tab.windowId,
-    index: tab.index,
-    pinned: tab.pinned,
-    groupId: tab.groupId,
-  };
-  try {
-    await chrome.storage.session.set({ [key(tab.id)]: address });
-  } catch (error) {
-    await restoreTab(tab.id, address, popup);
-    throw error;
-  }
-}
+  chrome.runtime.onConnect.addListener((page) => {
+    const tab = page.sender?.tab;
+    if (
+      page.name !== "windowed" ||
+      page.sender?.frameId !== 0 ||
+      tab?.id == null
+    )
+      return;
+    const { windowId, id } = tab;
+    let host: chrome.runtime.Port | undefined;
+    let closed = false;
+    let original: "normal" | "maximized" | undefined;
+    let transition: Promise<unknown> | undefined;
 
-async function restoreTab(
-  tabId: number,
-  address: ReturnAddress,
-  popup: chrome.windows.Window,
-) {
-  const origin = await chrome.windows
-    .get(address.windowId)
-    .catch(() => undefined);
-  if (origin) {
-    await chrome.tabs.move(tabId, {
-      windowId: address.windowId,
-      index: address.index,
-    });
-    if (address.groupId >= 0) {
-      // The group disappears when its last tab leaves it.
-      await chrome.tabs
-        .group({ tabIds: tabId, groupId: address.groupId })
-        .catch(() => {});
+    async function activeWindow() {
+      const win = await chrome.windows.get(windowId, { populate: true });
+      if (
+        closed ||
+        !win.focused ||
+        win.type !== "normal" ||
+        !win.tabs?.some((current) => current.id === id && current.active)
+      )
+        return;
+      return win;
     }
-  } else {
-    // Moving the only tab closes its window. Recreate it where the player is
-    // now, including any size or position changes made during playback.
-    await chrome.windows.create({
-      tabId,
-      type: "normal",
-      focused: popup.focused,
-      incognito: popup.incognito,
-      ...bounds(popup),
+
+    async function restore() {
+      if (!transition || !original) return;
+      await transition;
+      const current = await chrome.windows.get(windowId);
+      if (current.state === "fullscreen")
+        await chrome.windows.update(windowId, { state: original });
+    }
+
+    function end(notifyPage: boolean) {
+      if (closed) return;
+      closed = true;
+      if (sessions.get(windowId)?.end === end) sessions.delete(windowId);
+      // Chrome owns restoration even if the native process exits unexpectedly.
+      void restore().catch(() => {
+        /* The user can close the entire window. */
+      });
+      if (host) host.postMessage({ action: "restore" });
+      if (notifyPage) page.postMessage("restore");
+    }
+
+    async function onHostMessage(message: unknown) {
+      if (closed || transition) return;
+      if (message === "ready-v2") {
+        if (await activeWindow()) host?.postMessage({ action: "prepare" });
+        else end(false);
+      } else if (message === "prepared") {
+        const win = await activeWindow();
+        if (win?.state !== "normal" && win?.state !== "maximized")
+          return end(false);
+        original = win.state;
+        transition = chrome.windows.update(windowId, { state: "fullscreen" });
+        await transition;
+      }
+    }
+
+    async function start() {
+      if (
+        (await chrome.runtime.getPlatformInfo()).os !== "win" ||
+        (await preferences.disabled()).includes("windowed") ||
+        !(await activeWindow())
+      )
+        return;
+      const native = chrome.runtime.connectNative("com.sebmandal.chrome_suite");
+      host = native;
+      native.onMessage.addListener((message) => {
+        onHostMessage(message).catch(() => end(true));
+      });
+      native.onDisconnect.addListener(() => {
+        void chrome.runtime.lastError;
+        host = undefined;
+        // No helper means tab-only playback. Never move the tab elsewhere.
+        if (transition) end(true);
+      });
+    }
+
+    sessions.get(windowId)?.end(false);
+    sessions.set(windowId, { id, end });
+    page.onDisconnect.addListener(() => end(false));
+    page.onMessage.addListener((message) => {
+      if (message === "blur") {
+        activeWindow()
+          .then((win) => {
+            if (win) end(true);
+          })
+          .catch(() => end(false));
+      }
     });
-  }
-  await chrome.tabs.update(tabId, { active: true, pinned: address.pinned });
-  if (origin && popup.focused)
-    await chrome.windows.update(address.windowId, { focused: true });
-}
-
-export async function setPlayerWindow(id: number, entering: boolean) {
-  const storageKey = key(id);
-  const address = (await chrome.storage.session.get(storageKey))[storageKey] as
-    ReturnAddress | undefined;
-  const tab = await chrome.tabs.get(id).catch(() => undefined);
-  if (address && tab?.windowId !== address.popupId) {
-    // A manual tab move takes precedence over the recorded destination.
-    await forgetPlayer(id);
-  }
-  if (!tab) return;
-  if (entering) return openPlayer({ ...tab, id });
-  if (!address || tab.windowId !== address.popupId) return;
-  const popup = await chrome.windows.get(address.popupId);
-  await restoreTab(id, address, popup);
-  await forgetPlayer(id);
-}
-
-export function forgetPlayer(id: number) {
-  return chrome.storage.session.remove(key(id));
+    start().catch(() => end(false));
+  });
+  chrome.tabs.onActivated.addListener(({ windowId, tabId }) => {
+    const session = sessions.get(windowId);
+    if (session && session.id !== tabId) session.end(true);
+  });
+  chrome.windows.onRemoved.addListener((windowId) =>
+    sessions.get(windowId)?.end(false),
+  );
 }

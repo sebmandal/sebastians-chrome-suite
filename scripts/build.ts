@@ -23,8 +23,8 @@ const manifest = {
     [16, 32, 48, 128].map((size) => [size, "icons/" + size + ".png"]),
   ),
   description:
-    "Watch fullscreen videos in a resizable window without Chrome's navigation bar. Let sites handle Ctrl+K and Cmd+K.",
-  permissions: ["scripting", "storage"],
+    "Keep fullscreen players in the same window and let sites handle Ctrl+K and Cmd+K.",
+  permissions: ["scripting", "storage", "nativeMessaging"],
   host_permissions: ["http://*/*", "https://*/*"],
   background: { service_worker: "worker.js" },
   action: { default_popup: "popup.html" },

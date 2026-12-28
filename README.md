@@ -20,13 +20,25 @@ npm run build
 3. Choose the **dist** folder containing `manifest.json`. Keep this folder in place.
 4. Reload any tabs you already had open. You can pin the suite in Chrome's Extensions menu.
 
+### Windows helper for borderless playback
+
+On Windows 10 or 11, copy the extension ID from `chrome://extensions`. In PowerShell, run the following command in the repository root with your ID.
+
+```powershell
+.\windows\install.ps1 -ExtensionId YOUR_EXTENSION_ID
+```
+
+The installer uses the Windows .NET Framework compiler to build [the helper](windows/Host.cs) under `%LOCALAPPDATA%\SebastiansChromeSuiteHost`. It registers a [Chrome native messaging host](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) under the current user. Only the specified extension ID can connect. Chrome profiles that load the same folder share the same extension ID. Rerun the installer if you change that folder or update the helper.
+
 After editing code, run `npm run build`, click the extension's reload button in `chrome://extensions`, then refresh your test tabs.
 
 ## Use
 
-**In-window fullscreen.** Click a player's fullscreen button. The suite moves the live tab into a resizable popup at the original window's position and size. The tabs, address bar and bookmarks bar disappear. The system title bar and window controls remain.
+**In-window fullscreen.** Click a player's fullscreen button. On Windows with the helper installed, Chrome hides the tab strip, navigation controls and title bar in the same window. The helper measures the visible frame in physical pixels, waits for Chrome to enter fullscreen and calls [SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) to fit it to the original footprint. If Chrome straddles two displays, the player stays on the display containing the largest part of the window.
 
-Press Esc or use the player's exit button to return the tab to its original window. If it was the only tab, the suite recreates the window at the player's current size and position. Closing the popup with the X closes the tab. Shift-click fullscreen to use the whole display.
+Press Esc or use the player's exit button to restore Chrome. Resize before entering fullscreen. Shift-click fullscreen to use the whole display. Chrome may briefly show its fullscreen transition or exit hint. If the extension is interrupted during playback, F11 restores Chrome's controls.
+
+Without the Windows helper, including on macOS, playback fills the tab and browser controls remain visible. Neither mode detaches the tab.
 
 This module handles website calls to the Fullscreen API, including calls by non-video elements. Native video controls, protected players and sites that rely on the browser's CSS `:fullscreen` state may behave differently. A video can have black bars if its aspect ratio differs from the window.
 
@@ -38,7 +50,7 @@ Chrome controls the shortcuts when focus is already in the toolbar. Extensions c
 
 Chrome requests read and change access on HTTP and HTTPS sites. The suite uses `scripting` to register each enabled module at document start, including inside embedded players. You can restrict access in Chrome's extension settings. An embedded player may need access to its own origin too.
 
-The suite saves disabled module IDs in `chrome.storage.local`. During playback it keeps tab and window IDs, tab position, pin and group information in `chrome.storage.session` so it can restore the tab after Chrome suspends the worker. It never saves or sends keystrokes, URLs or page contents. There are no remote scripts, analytics or runtime package dependencies.
+The suite saves disabled module IDs in `chrome.storage.local`. It uses `nativeMessaging` to start the Windows helper during playback. The helper accepts fixed commands and measures the focused Chrome window itself. It receives no URLs, keystrokes, page contents or window coordinates. It exits when playback leaves fullscreen.
 
 ## Development
 
@@ -50,7 +62,7 @@ npm run format:check
 
 `npm run check` type-checks the project, runs unit tests, builds the extension and loads it into a temporary Chromium profile. Browser tests use intercepted HTTPS fixtures. They check event order and cancellation, viewport resizing, native fullscreen, iframe coordination and settings. They do not exercise the operating system's shortcut routing or third-party streaming services.
 
-For a manual smoke test, try Ctrl+K or Cmd+K on a site with a command palette, then on a page without one. Check that focus stays in the page. Resize Chrome while watching a player in fullscreen, press Esc, then repeat at a different window size.
+For a live desktop check on Windows, set `SUITE_EXTENSION_DIR` to the folder you registered with the helper, then run `npm run test:windows`. This opens a temporary Chrome for Testing profile on your desktop. Keep it focused during the test. The test checks the same tab, window, borderless video size and Escape restoration. Run the regular checks first.
 
 ## Add a module
 

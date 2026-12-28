@@ -109,3 +109,7 @@ window.addEventListener(
   true,
 );
 window.addEventListener("pagehide", () => session.exit());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) session.exit();
+});
+document.addEventListener("scs:restore", () => session.exit());

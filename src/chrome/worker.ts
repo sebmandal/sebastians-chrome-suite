@@ -1,7 +1,7 @@
 import { catalog } from "../catalog.ts";
 import { createSuite } from "../core/suite.ts";
 import { preferences, runtime } from "./registration.ts";
-import { forgetPlayer, setPlayerWindow } from "../modules/windowed/windows.ts";
+import { installWindowHost } from "../modules/windowed/windows.ts";
 
 const suite = createSuite(catalog, preferences, runtime);
 
@@ -22,28 +22,9 @@ chrome.runtime.onStartup.addListener(() => {
   void enqueue(suite.refresh);
 });
 
+installWindowHost(preferences);
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (message?.type === "player") {
-    const id = sender.tab?.id;
-    if (
-      id == null ||
-      sender.frameId !== 0 ||
-      typeof message.entering !== "boolean"
-    )
-      return;
-    enqueue(async () => {
-      if (
-        message.entering &&
-        (await preferences.disabled()).includes("windowed")
-      )
-        return;
-      await setPlayerWindow(id, message.entering);
-    }).then(
-      () => respond(true),
-      () => respond(false),
-    );
-    return true;
-  }
   if (sender.url !== chrome.runtime.getURL("popup.html")) return;
   if (message?.type !== "toggle" || typeof message.on !== "boolean") return;
   enqueue(() => suite.setEnabled(message.id, message.on)).then(
@@ -51,8 +32,4 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     () => respond(false),
   );
   return true;
-});
-
-chrome.tabs.onRemoved.addListener((id) => {
-  void enqueue(() => forgetPlayer(id));
 });

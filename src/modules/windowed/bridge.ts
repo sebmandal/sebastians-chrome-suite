@@ -1,25 +1,38 @@
-// The page can only request a transition for its own active tab. It never
-// supplies a tab ID, window ID, URL, or position to the extension.
-let watching = false;
+// The isolated script owns a port only for the lifetime of the player.
+// No window identifiers, sizes or native commands come from the page.
+let session: chrome.runtime.Port | undefined;
 
-function setWatching(entering: boolean) {
-  if (entering === watching || !chrome.runtime?.id) return;
+document.addEventListener("scs:enter", () => {
   if (
-    entering &&
-    (!navigator.userActivation.isActive ||
-      document.hidden ||
-      !document.documentElement.matches(
-        '[data-scs-ancestor="in-window"],[data-scs-player="in-window"]',
-      ))
+    session ||
+    !chrome.runtime?.id ||
+    document.hidden ||
+    !navigator.userActivation.isActive ||
+    !document.documentElement.matches(
+      '[data-scs-ancestor="in-window"],[data-scs-player="in-window"]',
+    )
   )
     return;
-  watching = entering;
-  chrome.runtime.sendMessage({ type: "player", entering }).catch(() => {
-    // Extension reloads invalidate existing content scripts.
-    if (entering) watching = false;
+  const port = chrome.runtime.connect({ name: "windowed" });
+  session = port;
+  port.onMessage.addListener((message) => {
+    if (message === "restore" && session === port)
+      document.dispatchEvent(new Event("scs:restore"));
   });
-}
+  port.onDisconnect.addListener(() => {
+    if (session === port) session = undefined;
+  });
+});
 
-document.addEventListener("scs:enter", () => setWatching(true));
-document.addEventListener("scs:exit", () => setWatching(false));
-window.addEventListener("pagehide", () => setWatching(false));
+function leave() {
+  session?.disconnect();
+  session = undefined;
+}
+document.addEventListener("scs:exit", leave);
+window.addEventListener("pagehide", leave);
+window.addEventListener("blur", () => {
+  if (!session) return;
+  setTimeout(() => {
+    if (session && !document.hasFocus()) session.postMessage("blur");
+  }, 150);
+});
