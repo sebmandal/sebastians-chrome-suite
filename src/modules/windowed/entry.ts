@@ -8,6 +8,9 @@ const session = createFullscreen<Element>({
   fit,
   changed(element, entering) {
     notifyFrames(element, entering);
+    if (window === parent) {
+      document.dispatchEvent(new Event(entering ? "scs:enter" : "scs:exit"));
+    }
     const target = element.isConnected ? element : document;
     for (const type of ["fullscreenchange", "webkitfullscreenchange"]) {
       target.dispatchEvent(new Event(type, { bubbles: true, composed: true }));

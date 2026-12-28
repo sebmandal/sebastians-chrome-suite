@@ -3,6 +3,8 @@ export interface Plugin {
   label: string;
   detail: string;
   context: "page" | "isolated";
+  /** Optional isolated companion for a page script. Runs in the top frame only. */
+  bridge?: boolean;
 }
 
 export interface Preferences {

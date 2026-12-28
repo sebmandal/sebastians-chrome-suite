@@ -86,11 +86,42 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
     );
   for (
     let attempt = 0;
-    attempt < 50 && (await registrations()).length < 2;
+    attempt < 50 && (await registrations()).length < 3;
     attempt++
   )
     await delay(100);
-  assert.deepEqual(await registrations(), ["site-shortcuts", "windowed"]);
+  const scripts = ["site-shortcuts", "windowed", "windowed-bridge"];
+  assert.deepEqual(await registrations(), scripts);
+  const inspect = (id: number) =>
+    worker.evaluate(async (id) => {
+      // Read both in one snapshot. The popup can close between tabs.get and windows.get.
+      const windows = await chrome.windows.getAll({ populate: true });
+      const win = windows.find((win) => win.tabs?.some((tab) => tab.id === id));
+      const tab = win?.tabs?.find((tab) => tab.id === id);
+      if (!win || !tab) return null;
+      const { type, top, left, width, height } = win;
+      return {
+        type,
+        top,
+        left,
+        width,
+        height,
+        windowId: tab.windowId,
+        index: tab.index,
+        active: tab.active,
+        pinned: tab.pinned,
+      };
+    }, id);
+  async function waitForWindow(id: number, type: string) {
+    for (let i = 0; i < 80; i++) {
+      const state = await inspect(id);
+      if (state?.type === type && state.active) return state;
+      await delay(50);
+    }
+    throw new Error(
+      "Expected " + type + " window, got " + JSON.stringify(await inspect(id)),
+    );
+  }
   // Intercept all HTTP traffic so the test runs offline and exercises real origins.
   await context.route(/^https?:/, (route) =>
     route.fulfill({
@@ -103,6 +134,37 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
   const page = await context.newPage();
   page.setDefaultTimeout(4000);
   await page.goto("https://suite.test/");
+  const tabId = await worker.evaluate(
+    async () =>
+      (await chrome.tabs.query({ active: true, currentWindow: true }))[0]!.id!,
+  );
+  await t.test(
+    "moves the live tab to a toolbar-free window at the original bounds and back",
+    async () => {
+      await worker.evaluate(async (id) => {
+        const { windowId } = await chrome.tabs.get(id);
+        await chrome.windows.update(windowId, {
+          left: 60,
+          top: 45,
+          width: 660,
+          height: 480,
+        });
+      }, tabId);
+      const before = await waitForWindow(tabId, "normal");
+      await page.evaluate(() => (document.body.dataset.live = "still here"));
+      await page.click("button");
+      const popup = await waitForWindow(tabId, "popup");
+      assert.notEqual(popup.windowId, before.windowId);
+      for (const field of ["left", "top", "width", "height"] as const)
+        assert.equal(popup[field], before[field]);
+      await page.keyboard.press("Escape");
+      assert.deepEqual(await waitForWindow(tabId, "normal"), before);
+      assert.equal(
+        await page.locator("body").getAttribute("data-live"),
+        "still here",
+      );
+    },
+  );
 
   await t.test(
     "site receives the trusted shortcut first, other shortcuts remain untouched",
@@ -138,6 +200,7 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
       const player = page.locator("#player");
       const original = await player.boundingBox();
       await page.click("button");
+      await waitForWindow(tabId, "popup");
       for (const size of [
         { width: 1050, height: 660 },
         { width: 720, height: 580 },
@@ -150,6 +213,7 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
         );
       }
       await page.keyboard.press("Escape");
+      await waitForWindow(tabId, "normal");
       assert.deepEqual(await player.boundingBox(), original);
       await page.click("button");
       await page.click("button");
@@ -222,6 +286,7 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
       const frame = page.frame({ url: "https://player.test/" })!;
       await press(frame, "Control+k", true);
       await frame.click("button");
+      await waitForWindow(tabId, "popup");
       await page.waitForFunction(
         () => document.fullscreenElement?.tagName === "IFRAME",
       );
@@ -232,6 +297,7 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
       });
       await frame.click("button");
       await page.waitForFunction(() => !document.fullscreenElement);
+      await waitForWindow(tabId, "normal");
     },
   );
   await t.test(
@@ -267,14 +333,63 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
     assert.equal(await control.isChecked(), true);
     await control.click();
     await popup.getByText(/Saved/).waitFor();
-    assert.deepEqual(await registrations(), ["windowed"]);
+    assert.deepEqual(await registrations(), ["windowed", "windowed-bridge"]);
     await popup.reload();
     assert.equal(await control.isChecked(), false);
     await page.goto("https://suite.test/");
     await press(page, "Control+k", false);
     await control.click();
     await popup.getByText(/Saved/).waitFor();
-    assert.deepEqual(await registrations(), ["site-shortcuts", "windowed"]);
+    assert.deepEqual(await registrations(), scripts);
+    const fullscreen = popup.getByRole("switch", {
+      name: "In-window fullscreen",
+    });
+    await popup.reload();
+    await fullscreen.click();
+    await popup.getByText(/Saved/).waitFor();
+    assert.deepEqual(await registrations(), ["site-shortcuts"]);
+    await popup.reload();
+    await fullscreen.click();
+    await popup.getByText(/Saved/).waitFor();
+    assert.deepEqual(await registrations(), scripts);
+    await popup.close();
   });
+  await t.test(
+    "Escape restores a resized single-tab window and its pin",
+    async () => {
+      await page.goto("https://suite.test/");
+      await worker.evaluate(async (id) => {
+        await chrome.windows.create({
+          tabId: id,
+          type: "normal",
+          width: 780,
+          height: 580,
+          focused: true,
+        });
+        await chrome.tabs.update(id, { pinned: true });
+      }, tabId);
+      await page.click("button");
+      const popup = await waitForWindow(tabId, "popup");
+      const size = { left: 50, top: 50, width: 650, height: 450 };
+      await worker.evaluate(
+        async ({ id, size }) => chrome.windows.update(id, size),
+        { id: popup.windowId, size },
+      );
+      await page.keyboard.press("Escape");
+      const result = await waitForWindow(tabId, "normal");
+      assert.equal(result.pinned, true);
+      for (const field of ["left", "top", "width", "height"] as const)
+        assert.equal(result[field], size[field]);
+    },
+  );
+  await t.test(
+    "navigating away from a player restores Chrome's navigation",
+    async () => {
+      await page.click("button");
+      await waitForWindow(tabId, "popup");
+      await page.goto("https://suite.test/other");
+      await waitForWindow(tabId, "normal");
+    },
+  );
   assert.deepEqual(errors, []);
 });

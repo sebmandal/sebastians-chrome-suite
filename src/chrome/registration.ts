@@ -14,8 +14,9 @@ export const preferences: Preferences = {
 
 export const runtime: Runtime = {
   async apply(enabled) {
-    const scripts = enabled.map<chrome.scripting.RegisteredContentScript>(
-      (plugin) => ({
+    const scripts: chrome.scripting.RegisteredContentScript[] = [];
+    for (const plugin of enabled) {
+      const script: chrome.scripting.RegisteredContentScript = {
         id: plugin.id,
         js: [plugin.id + ".js"],
         matches: ["http://*/*", "https://*/*"],
@@ -24,8 +25,20 @@ export const runtime: Runtime = {
         matchOriginAsFallback: true,
         persistAcrossSessions: true,
         world: plugin.context === "page" ? "MAIN" : "ISOLATED",
-      }),
-    );
+      };
+      if (plugin.bridge) {
+        const id = plugin.id + "-bridge";
+        scripts.push({
+          ...script,
+          id,
+          js: [id + ".js"],
+          world: "ISOLATED",
+          allFrames: false,
+          matchOriginAsFallback: false,
+        });
+      }
+      scripts.push(script);
+    }
     const registered = await chrome.scripting.getRegisteredContentScripts();
     const existing = new Set(registered.map((script) => script.id));
     const stale = [...existing].filter(

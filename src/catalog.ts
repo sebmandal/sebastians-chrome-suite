@@ -5,8 +5,9 @@ export const catalog: readonly Plugin[] = [
     id: "windowed",
     label: "In-window fullscreen",
     detail:
-      "Keep players inside this tab. Shift-click fullscreen to use the whole display.",
+      "Hide tabs and the address bar while watching. Shift-click fullscreen to use the whole display.",
     context: "page",
+    bridge: true,
   },
   {
     id: "site-shortcuts",

@@ -8,10 +8,11 @@ const entries: Record<string, string> = {
   worker: "src/chrome/worker.ts",
   popup: "src/chrome/popup.ts",
 };
-for (const { id } of catalog) {
-  if (!/^[a-z][a-z0-9-]*$/.test(id) || id in entries)
+for (const { id, bridge } of catalog) {
+  if (!/^[a-z][a-z0-9-]*$/.test(id) || id in entries || id.endsWith("-bridge"))
     throw new Error("Invalid or duplicate module id: " + id);
   entries[id] = "src/modules/" + id + "/entry.ts";
+  if (bridge) entries[id + "-bridge"] = "src/modules/" + id + "/bridge.ts";
 }
 const manifest = {
   manifest_version: 3,
@@ -22,7 +23,7 @@ const manifest = {
     [16, 32, 48, 128].map((size) => [size, "icons/" + size + ".png"]),
   ),
   description:
-    "Keep fullscreen players inside Chrome and leave Ctrl+K or Cmd+K available to websites.",
+    "Watch fullscreen videos in a resizable window without Chrome's navigation bar. Let sites handle Ctrl+K and Cmd+K.",
   permissions: ["scripting", "storage"],
   host_permissions: ["http://*/*", "https://*/*"],
   background: { service_worker: "worker.js" },
