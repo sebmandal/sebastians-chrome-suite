@@ -22,12 +22,12 @@ const fixture = `<!doctype html>
   const stopEarly = location.pathname === "/stop";
   (stopEarly ? document : window).addEventListener("keydown", event => {
     if (stopEarly) event.stopPropagation();
-    window.observed = {trusted:event.isTrusted, before:event.defaultPrevented};
+    const observed = {trusted:event.isTrusted, before:event.defaultPrevented};
     if (!event.defaultPrevented && (event.ctrlKey || event.metaKey) && event.key === "k") {
       document.querySelector("#search").focus();
     }
     setTimeout(() => document.body.dataset.event = JSON.stringify({
-      ...window.observed, after:event.defaultPrevented, key:event.key
+      ...observed, after:event.defaultPrevented, key:event.key
     }), 0);
   });
 </script>`;
@@ -53,7 +53,7 @@ async function press(page: Page | Frame, key: string, expected: boolean) {
     trusted: true,
     before: false,
     after: expected,
-    key: seen.key,
+    key: letter,
   });
   if (expected)
     assert(
@@ -161,6 +161,61 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
     },
   );
   await t.test(
+    "moving the player between containers restores the old layout and tracks the new one",
+    async () => {
+      await page.goto("https://suite.test/");
+      await page.click("button");
+      await page.evaluate(() => {
+        const container = document.createElement("section");
+        document.body.append(container);
+        container.append(document.querySelector("#player")!);
+      });
+      assert.deepEqual(await page.locator("#player").boundingBox(), {
+        x: 0,
+        y: 0,
+        ...page.viewportSize(),
+      });
+      assert.equal(
+        await page.locator("section:first-of-type[data-scs-ancestor]").count(),
+        0,
+      );
+      await page
+        .locator("section:last-of-type")
+        .evaluate((node) => node.remove());
+      await page.waitForFunction(() => !document.fullscreenElement);
+      assert.equal(await page.locator("[data-scs-ancestor]").count(), 0);
+    },
+  );
+  await t.test(
+    "fullscreen leaves site attributes and stylesheets intact",
+    async () => {
+      await page.goto("https://suite.test/");
+      await page.evaluate(() => {
+        document
+          .querySelector("#player")!
+          .setAttribute("data-scs-player", "site");
+        document.body.setAttribute("data-scs-ancestor", "site");
+      });
+      await page.click("button");
+      await page.evaluate(() =>
+        document.adoptedStyleSheets.push(new CSSStyleSheet()),
+      );
+      await page.keyboard.press("Escape");
+      assert.equal(
+        await page.locator("#player").getAttribute("data-scs-player"),
+        "site",
+      );
+      assert.equal(
+        await page.locator("body").getAttribute("data-scs-ancestor"),
+        "site",
+      );
+      assert.equal(
+        await page.evaluate(() => document.adoptedStyleSheets.length),
+        1,
+      );
+    },
+  );
+  await t.test(
     "cross-origin player expands and restores its frame",
     async () => {
       await page.goto("https://suite.test/embed");
@@ -177,6 +232,31 @@ test("unpacked MV3 extension", { timeout: 60000 }, async (t) => {
       });
       await frame.click("button");
       await page.waitForFunction(() => !document.fullscreenElement);
+    },
+  );
+  await t.test(
+    "a background frame cannot expand after a click on the outer page",
+    async () => {
+      await page.goto("https://suite.test/embed");
+      const frame = page.frame({ url: "https://player.test/" })!;
+      await page.mouse.click(500, 300);
+      await page.evaluate(() => {
+        window.addEventListener("message", (event) => {
+          if (event.data === "done") document.body.dataset.done = "yes";
+        });
+      });
+      await frame.evaluate(() => {
+        parent.postMessage(
+          { channel: "sebastian-suite/windowed/v1", action: "enter" },
+          "*",
+        );
+        parent.postMessage("done", "*");
+      });
+      await page.waitForFunction(() => document.body.dataset.done);
+      assert.equal(
+        await page.evaluate(() => document.fullscreenElement === null),
+        true,
+      );
     },
   );
   await t.test("popup persists module choices independently", async () => {

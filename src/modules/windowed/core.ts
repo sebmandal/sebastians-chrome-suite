@@ -3,8 +3,15 @@ export interface PlayerView<T> {
   changed(target: T, entering: boolean): void;
 }
 
-export function createFullscreen<T>(view: PlayerView<T>) {
-  let active: { target: T; restore: () => void } | undefined;
+export interface FullscreenSession<T> {
+  enter(target: T): void;
+  exit(): boolean;
+  current(): T | undefined;
+}
+
+export function createFullscreen<T>(view: PlayerView<T>): FullscreenSession<T> {
+  let active:
+    { target: T; restore: () => void; removed: () => void } | undefined;
 
   function exit() {
     if (!active) return false;
@@ -18,8 +25,12 @@ export function createFullscreen<T>(view: PlayerView<T>) {
   function enter(target: T) {
     if (active?.target === target) return;
     exit();
-    const restore = view.fit(target, exit);
-    active = { target, restore };
+    // A site's fullscreenchange listener may have already opened a new player.
+    if (active) return;
+    const removed = () => {
+      if (active?.removed === removed) exit();
+    };
+    active = { target, removed, restore: view.fit(target, removed) };
     view.changed(target, true);
   }
 

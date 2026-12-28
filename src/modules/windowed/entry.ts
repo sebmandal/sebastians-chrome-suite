@@ -1,24 +1,13 @@
 // Fullscreen aliases and method wrapping adapted from Windowed's
 // Windowed-inject-into-page.js. See THIRD_PARTY_NOTICES.txt.
 import { createFullscreen } from "./core.ts";
+import { connectFrames } from "./frames.ts";
 import { fit } from "./layout.ts";
-
-const channel = "sebastian-suite/windowed/v1";
-function notify(peer: Window, action: "enter" | "exit") {
-  peer.postMessage({ channel, action }, "*");
-}
 
 const session = createFullscreen<Element>({
   fit,
   changed(element, entering) {
-    if (window !== parent) notify(parent, entering ? "enter" : "exit");
-    if (
-      !entering &&
-      element instanceof HTMLIFrameElement &&
-      element.contentWindow
-    ) {
-      notify(element.contentWindow, "exit");
-    }
+    notifyFrames(element, entering);
     const target = element.isConnected ? element : document;
     for (const type of ["fullscreenchange", "webkitfullscreenchange"]) {
       target.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
@@ -26,6 +15,7 @@ const session = createFullscreen<Element>({
     window.dispatchEvent(new Event("resize"));
   },
 });
+const notifyFrames = connectFrames(session);
 
 // Retain native getters for real fullscreen, including Shift-click and F11.
 for (const name of [
@@ -52,6 +42,7 @@ let useDisplay = false;
 window.addEventListener(
   "click",
   (event) => {
+    if (!event.shiftKey && !useDisplay) return;
     useDisplay = event.shiftKey;
     setTimeout(() => {
       useDisplay = false;
@@ -115,42 +106,3 @@ window.addEventListener(
   true,
 );
 window.addEventListener("pagehide", () => session.exit());
-
-// Only the actual parent or a directly embedded player can change a frame.
-// These messages carry no privileged operations or page data.
-window.addEventListener("message", (event) => {
-  if (
-    event.data?.channel !== channel ||
-    !event.source ||
-    event.source === window
-  )
-    return;
-  const current = session.current();
-  if (event.data.action === "exit") {
-    if (
-      event.source === parent ||
-      (current instanceof HTMLIFrameElement &&
-        current.contentWindow === event.source)
-    ) {
-      session.exit();
-    }
-    return;
-  }
-  if (
-    event.data.action !== "enter" ||
-    !navigator.userActivation.isActive ||
-    !document.fullscreenEnabled
-  )
-    return;
-  const frame = Array.from(document.querySelectorAll("iframe")).find(
-    (el) => el.contentWindow === event.source,
-  );
-  if (
-    frame &&
-    (frame.allowFullscreen ||
-      /(?:^|;)\s*fullscreen\b/.test(frame.allow) ||
-      frame.contentDocument)
-  ) {
-    session.enter(frame);
-  }
-});

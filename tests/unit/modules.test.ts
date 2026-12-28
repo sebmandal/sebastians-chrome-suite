@@ -48,8 +48,11 @@ test("replacing, removing and exiting a player restores the old layout once", ()
     },
   });
   session.enter("a");
+  const removeFirst = remove;
   session.enter("a");
   session.enter("b");
+  removeFirst();
+  assert.equal(session.current(), "b");
   remove();
   assert.equal(session.exit(), false);
   assert.deepEqual(events, [
@@ -60,6 +63,25 @@ test("replacing, removing and exiting a player restores the old layout once", ()
     "restore b",
     "hide b",
   ]);
+});
+
+test("a fullscreenchange listener can open a replacement without leaving two layouts mounted", () => {
+  const mounted = new Set<string>();
+  const session = createFullscreen<string>({
+    fit(target) {
+      mounted.add(target);
+      return () => mounted.delete(target);
+    },
+    changed(target, entering) {
+      if (!entering && target === "a") session.enter("c");
+    },
+  });
+  session.enter("a");
+  session.enter("b");
+  assert.deepEqual([...mounted], ["c"]);
+  assert.equal(session.current(), "c");
+  session.exit();
+  assert.equal(mounted.size, 0);
 });
 
 test("the suite applies opt-outs, rejects unknown modules and rolls back a failed save", async () => {
