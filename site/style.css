@@ -86,8 +86,6 @@ nav,
 .github,
 .primary,
 footer,
-.controls,
-.url,
 #try-search {
   display: flex;
   align-items: center;
@@ -130,7 +128,7 @@ footer button:hover,
 }
 .intro {
   text-align: center;
-  padding: clamp(42px, 5.4vw, 92px) 0 0;
+  padding: clamp(32px, 5.4vh, 80px) 0 0;
 }
 h1 {
   font-size: clamp(56px, 6.7vw, 100px);
@@ -138,14 +136,6 @@ h1 {
   letter-spacing: -0.064em;
   font-weight: 600;
   text-wrap: balance;
-}
-em {
-  font:
-    italic 1.1em/1 Instrument,
-    Georgia,
-    serif;
-  color: var(--orange);
-  letter-spacing: -0.045em;
 }
 .intro p {
   font-size: clamp(17px, 1.45vw, 21px);
@@ -199,172 +189,62 @@ kbd {
   height: 23px;
 }
 figure {
-  width: min(72vw, var(--page));
+  width: min(100%, var(--wide));
+  margin: 48px auto clamp(70px, 7vw, 104px);
+}
+.desktop {
   position: relative;
-  margin: 60px auto clamp(80px, 9vw, 138px);
-}
-.window {
-  position: relative;
-  border-radius: 19px;
-  overflow: hidden;
-  background: #222224;
-  box-shadow:
-    0 50px 70px -35px #50220b54,
-    0 18px 30px -14px #42160642,
-    0 2px 5px #180d062e;
-  aspect-ratio: 2.28;
-  --bar: clamp(36px, 3.5vw, 48px);
-}
-.toolbar {
-  position: absolute;
-  width: 100%;
-  height: var(--bar);
-  display: grid;
-  grid-template-columns: 1fr 45% 1fr;
-  align-items: center;
-  padding: 0 20px;
-  color: #d1d0d2;
-}
-.lights,
-.menu {
-  background: #ff6259;
-  width: 11px;
-  height: 11px;
-  border-radius: 100%;
-  box-shadow:
-    18px 0 #ffc341,
-    36px 0 #30ca50;
-}
-.menu {
-  justify-self: end;
-  background: #bdbdbd;
-  width: 3px;
-  height: 3px;
-  box-shadow:
-    0 5px #bdbdbd,
-    0 -5px #bdbdbd;
-}
-.url {
-  background: #363638;
-  border-radius: 9px;
-  height: 62%;
-  justify-content: center;
-  gap: 7px;
-  font-size: 13px;
-}
-.url svg {
-  width: 12px;
-}
-.scene {
-  position: absolute;
-  inset: var(--bar) 0 0;
-  overflow: hidden;
-  transition: top 0.4s cubic-bezier(0.2, 0.65, 0.23, 1);
-}
-.scene img,
-.scene canvas {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  inset: 0;
-}
-.scene img {
-  object-position: 50% 43%;
-}
-.scene canvas {
-  pointer-events: none;
-}
-.controls {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 32px 17px 12px;
-  color: white;
-  background: linear-gradient(transparent, #120e1bde);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  gap: 8px;
-}
-.controls button {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  transition: transform 0.16s;
-}
-.controls button:hover {
-  transform: scale(1.16);
-}
-.controls input {
-  position: absolute;
-  left: 26px;
-  width: calc(100% - 52px);
-  top: 13px;
-  margin: 0;
-  height: 16px;
-  cursor: pointer;
-  appearance: none;
-  background: linear-gradient(
-      to right,
-      #ff572e var(--progress, 0%),
-      #ffffff60 0
-    )
-    center/100% 3px no-repeat;
-}
-.controls input::-webkit-slider-thumb {
-  appearance: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 100%;
-  background: #ff572e;
-}
-.controls input::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  border: 0;
-  border-radius: 100%;
-  background: #ff572e;
-}
-#expand {
-  margin-left: auto;
-}
-#expand svg {
-  width: 24px;
-  height: 24px;
-  stroke-width: 2.4;
-}
-.pause,
-.leave,
-.expanded .enter,
-.playing .play {
-  display: none;
-}
-.expanded .leave,
-.playing .pause {
   display: block;
+  width: 100%;
+  aspect-ratio: 8 / 3;
+  border-radius: 10px;
+  box-shadow:
+    0 34px 60px -28px #15181e55,
+    0 9px 20px -8px #15181e33;
 }
-.expanded .scene {
-  top: 0;
+.desktop img {
+  width: 100%;
+  height: auto;
+  vertical-align: top;
+}
+.desktop img:first-child {
+  border-radius: inherit;
+}
+/* The center window occupies 1280 × 720 of the 2400 × 900 desktop. */
+#fullscreen-preview {
+  position: absolute;
+  top: 10%;
+  left: calc(560 / 2400 * 100%);
+  width: calc(1280 / 2400 * 100%);
+}
+figcaption {
+  margin-top: 28px;
+  font-size: 13px;
+  color: var(--muted);
+}
+figcaption a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .hint {
   position: absolute;
-  left: calc(100% + 15px);
-  bottom: 99px;
+  left: 74%;
+  top: calc(100% + 6px);
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
   font:
-    25px/1 Caveat,
+    26px/1 Caveat,
     cursive;
   white-space: nowrap;
-  transform: rotate(-8deg);
+}
+.hint span {
+  transform: rotate(-5deg);
 }
 .hint svg {
-  width: 101px;
-  height: 76px;
-  position: absolute;
-  top: 22px;
-  right: 34px;
-  transform: rotate(6deg);
+  order: -1;
+  width: 80px;
+  height: 48px;
 }
 .stories,
 footer {
@@ -523,22 +403,9 @@ summary {
 #search > button:hover {
   background: #eceae4;
 }
-@media (max-width: 1100px) {
-  figure {
-    width: min(83vw, var(--page));
-    margin-bottom: 114px;
-  }
+@media (max-width: 960px) {
   .hint {
-    bottom: -57px;
-    left: auto;
-    right: 65px;
-    transform: rotate(-5deg);
-  }
-  .hint svg {
-    right: -57px;
-    top: -27px;
-    width: 56px;
-    transform: rotate(112deg);
+    left: 69%;
   }
 }
 @media (max-width: 760px) {
@@ -574,7 +441,7 @@ summary {
   h1 {
     font-size: clamp(39px, 12vw, 74px);
   }
-  h1 em {
+  h1 span {
     display: block;
   }
   .intro {
@@ -592,45 +459,26 @@ summary {
   figure {
     width: 100%;
     margin-top: 44px;
-    margin-bottom: 97px;
+    margin-bottom: 56px;
   }
-  .window {
-    aspect-ratio: 1.65;
-    border-radius: 13px;
-    --bar: 33px;
-  }
-  .url {
-    font-size: 10px;
+  .desktop {
     border-radius: 6px;
   }
-  .toolbar {
-    padding: 0 14px;
-  }
-  .lights {
-    width: 7px;
-    height: 7px;
-    box-shadow:
-      11px 0 #ffc341,
-      22px 0 #30ca50;
-  }
-  .controls {
-    padding: 21px 5px 2px;
-    gap: 0;
-    font-size: 11px;
-  }
-  .controls input {
-    left: 15px;
-    width: calc(100% - 30px);
-    top: 9px;
-  }
-  .controls svg,
-  #expand svg {
-    width: 18px;
-    height: 18px;
+  figcaption {
+    margin-top: 72px;
+    text-align: center;
+    font-size: 12px;
   }
   .hint {
     font-size: 22px;
-    bottom: -47px;
+    left: auto;
+    right: 20%;
+    flex-direction: row-reverse;
+  }
+  .hint svg {
+    width: 54px;
+    height: 38px;
+    transform: scaleX(-1);
   }
   section {
     display: block;
@@ -660,7 +508,7 @@ summary {
   }
 }
 
-@media (min-width: 761px) and (max-height: 800px) {
+@media (min-width: 761px) and (max-height: 940px) {
   header {
     height: 80px;
   }
@@ -672,7 +520,7 @@ summary {
   }
   figure {
     margin-top: 38px;
-    width: min(70vw, 800px);
+    max-width: 117vh;
   }
   .intro p {
     margin: 16px auto 20px;

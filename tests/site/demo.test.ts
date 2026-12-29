@@ -20,26 +20,56 @@ for (const width of [375, 1280]) {
       await page.evaluate(() => document.documentElement.scrollWidth),
       width,
     );
-    const preview = page.locator(".window");
-    const scene = page.locator(".scene");
-    await preview.scrollIntoViewIfNeeded();
-    const frame = await preview.boundingBox();
+    const preview = page.locator(".desktop");
+    const desktop = preview.locator('img[src="desktop.webp"]');
+    const video = preview.locator("#fullscreen-preview");
+    await preview.evaluate((button) =>
+      button.scrollIntoView({ block: "center" }),
+    );
+    const frame = await desktop.boundingBox();
+    assert.ok(frame);
+    assert.deepEqual(
+      await preview
+        .locator("img")
+        .evaluateAll((images: HTMLImageElement[]) =>
+          images.map((img) => [img.naturalWidth, img.naturalHeight]),
+        ),
+      [
+        [2400, 900],
+        [1280, 720],
+      ],
+    );
+
+    async function checkPreview(expanded: boolean) {
+      assert.equal(
+        await preview.getAttribute("aria-pressed"),
+        String(expanded),
+      );
+      assert.deepEqual(await desktop.boundingBox(), frame);
+      assert.equal(await video.isVisible(), expanded);
+      if (!expanded) return;
+
+      const player = await video.boundingBox();
+      assert.ok(player && frame);
+      const scale = frame.width / 2400;
+      assert.ok(Math.abs(player.x - frame.x - 560 * scale) < 0.1);
+      assert.ok(Math.abs(player.y - frame.y - 90 * scale) < 0.1);
+      assert.ok(Math.abs(player.width - 1280 * scale) < 0.1);
+      assert.ok(Math.abs(player.height - 720 * scale) < 0.1);
+    }
+
+    await checkPreview(false);
     await page
       .getByRole("button", { name: "Try in-window fullscreen" })
       .click();
-    assert.deepEqual(await scene.boundingBox(), frame);
+    await checkPreview(true);
     await page.keyboard.press("Escape");
-    assert.deepEqual(await preview.boundingBox(), frame);
-    assert.notDeepEqual(await scene.boundingBox(), frame);
+    await checkPreview(false);
+    await page.getByText("Try fullscreen", { exact: true }).click();
+    await checkPreview(true);
+    await preview.click();
+    await checkPreview(false);
 
-    await page.getByRole("button", { name: "Play sunset preview" }).click();
-    await page.waitForFunction(
-      () =>
-        Number(
-          document.querySelector<HTMLInputElement>("input[type=range]")?.value,
-        ) > 0,
-    );
-    await page.getByRole("button", { name: "Pause sunset preview" }).click();
     await page.keyboard.press("Control+k");
     const search = page.getByRole("searchbox");
     await search.fill("shortcuts");
