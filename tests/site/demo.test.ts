@@ -67,7 +67,10 @@ for (const width of [375, 1280]) {
     const preview = page.locator("#expand");
     const frame = await preview.boundingBox();
     assert.ok(frame && Math.abs(frame.height - (frame.width * 9) / 16) < 0.1);
+    const desktop = page.getByAltText("YouTube open in Chrome");
+    assert.ok(await desktop.isVisible());
     await preview.click();
+    await desktop.waitFor({ state: "hidden" });
     assert.deepEqual(
       await page.locator("#fullscreen-preview").boundingBox(),
       frame,
@@ -88,6 +91,7 @@ for (const width of [375, 1280]) {
     assert.deepEqual(await layout(page), expanded);
     await page.keyboard.press("Escape");
     await page.locator("#fullscreen-preview").waitFor({ state: "hidden" });
+    assert.ok(await desktop.isVisible());
     await page.getByText("Try fullscreen", { exact: true }).click();
     await page.locator("#fullscreen-preview").waitFor();
     await page.keyboard.press("Escape");

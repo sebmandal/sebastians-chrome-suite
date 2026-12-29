@@ -25,6 +25,7 @@ export function FullscreenPreview() {
           width={2560}
           height={900}
           alt="YouTube open in Chrome"
+          hidden={expanded}
         />
         <img
           id="fullscreen-preview"
