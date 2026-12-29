@@ -8,3 +8,6 @@ site/out/
 site/next-env.d.ts
 site/AGENTS.md
 *.tsbuildinfo
+
+.vercel
+.env*

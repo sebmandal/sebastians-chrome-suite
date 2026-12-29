@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { modules, asset, repository } from "./content";
+import { modules, repository } from "./content";
 import { GitHubIcon, ChromeIcon } from "./icons";
 import { Actions, InstallButton, SearchKeys } from "./actions";
 import { FullscreenPreview } from "./preview";
@@ -11,7 +11,6 @@ export default function Home() {
       <Landscape />
       <header>
         <a className="brand" href="#top">
-          <img src={asset("mark.svg")} width={36} height={36} alt="" />
           Sebastian's Chrome Suite
         </a>
         <nav aria-label="Main">

@@ -14,7 +14,6 @@ try {
     nav, .welcome button, .down, main section, footer, #motion {display:none!important}
     header {justify-content:center; height:138px}
     .brand {font-size:28px; letter-spacing:-1px}
-    .brand img {width:44px;height:44px}
     .welcome {padding:0 0 65px}
     h1 {font-size:110px}
     `,

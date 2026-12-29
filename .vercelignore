@@ -1,0 +1,10 @@
+dist/
+site/out/
+site/.next/
+site/next-env.d.ts
+site/AGENTS.md
+*.zip
+*.log
+*.tsbuildinfo
+.env*
+node_modules/

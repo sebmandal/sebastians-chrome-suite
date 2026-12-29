@@ -46,7 +46,6 @@ footer {
 }
 header,
 nav,
-.brand,
 footer {
   display: flex;
   align-items: center;
@@ -62,7 +61,6 @@ header {
   font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.8px;
-  gap: 10px;
 }
 nav {
   font-size: 15px;
@@ -169,9 +167,6 @@ footer {
   inset: 0 0 auto;
   z-index: 1;
   text-shadow: var(--shadow);
-}
-.brand img {
-  filter: brightness(0) invert(1);
 }
 .down,
 #motion {
@@ -442,13 +437,8 @@ footer :focus-visible,
     display: none;
   }
   .brand {
-    gap: 6px;
     font-size: 16px;
     letter-spacing: -0.65px;
-  }
-  .brand img {
-    width: 29px;
-    height: 29px;
   }
   .primary {
     min-height: 49px;

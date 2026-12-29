@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 import "./style.css";
-import { asset } from "./content";
-const url = "https://sebmandal.github.io/sebastians-chrome-suite/";
+
+const url =
+  process.env.VERCEL_ENV === "production"
+    ? "https://chrome.sebmand.al/"
+    : "https://sebmandal.github.io/sebastians-chrome-suite/";
 const title = "Sebastian's Chrome Suite | Make Chrome usable again";
 const description =
   "Watch fullscreen video inside a Chrome window and use Ctrl+K or Cmd+K to search the site you're on.";
@@ -12,7 +15,6 @@ export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: url },
-  icons: { icon: asset("mark.svg") },
   openGraph: {
     title,
     description,
