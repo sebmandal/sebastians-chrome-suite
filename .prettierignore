@@ -1,7 +1,5 @@
 dist
 package-lock.json
-site/bliss/index.html
-site/bliss/scene.js
-site/scroll.js
-site/scroll.css
-site/lenis-LICENSE.txt
+site/.next
+site/out
+site/next-env.d.ts

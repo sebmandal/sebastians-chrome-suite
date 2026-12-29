@@ -77,11 +77,13 @@ For a live desktop check on Windows, set `SUITE_EXTENSION_DIR` to the folder you
 
 ## Website
 
-Run `npm run build:site` and serve the `site/` directory over HTTP. The main page lives at `/`. The animated version lives at `/bliss/`. Its template and Three.js source live in `scripts/bliss/`. The build reuses the main page's navigation and dialogs and bundles all scripts locally.
+Run `npm run dev:site` from the repository root and open [localhost:4173](http://localhost:4173/). The Next.js app lives in `site/app/`. Edit the module descriptions and GitHub paths in `content.ts`. The command palette and installation guide use shadcn/ui components in `site/components/ui/`. React Three Fiber renders the scene in `site/scene/`.
+
+Run `npm run build:site` to export the site to `site/out/`. For hosting under a subdirectory, set `NEXT_PUBLIC_BASE_PATH` to the path without a trailing slash before building.
 
 Run `npm run test:site` to rebuild and check the interactive examples at desktop and phone widths. Run `npm run site:card` after changing the hero to regenerate the image used in social posts.
 
-The [Pages workflow](.github/workflows/pages.yml) builds the extension, runs the checks, adds the ZIP to the published site and deploys it on pushes to `main`. The ZIP link only works in the published build.
+The [Pages workflow](.github/workflows/pages.yml) builds the extension, runs the checks, adds the ZIP to the published site and deploys it on pushes to `main`. For local download testing, place a copy of the release ZIP at `site/public/sebastians-chrome-suite.zip`.
 
 ## License and credits
 

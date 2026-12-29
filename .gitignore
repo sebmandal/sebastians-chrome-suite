@@ -3,9 +3,8 @@ dist/
 *.zip
 *.log
 .DS_Store
-site/bliss/index.html
-site/bliss/scene.js
-site/bliss/three-LICENSE.txt
-site/scroll.js
-site/scroll.css
-site/lenis-LICENSE.txt
+site/.next/
+site/out/
+site/next-env.d.ts
+site/AGENTS.md
+*.tsbuildinfo

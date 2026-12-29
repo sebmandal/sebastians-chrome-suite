@@ -5,14 +5,13 @@ import {
   DoubleSide,
   LinearFilter,
   LinearMipmapLinearFilter,
-  Mesh,
   PlaneGeometry,
   RedFormat,
   RepeatWrapping,
-  ShaderMaterial,
+  type IUniform,
 } from "three";
 
-function ridge(x, depth) {
+function ridge(x: number, depth: number) {
   const crest =
     5.15 + 1.45 * Math.cos((x + 9) * 0.094) + 0.24 * Math.sin(x * 0.13);
   const distance = depth - 22 - Math.sin(x * 0.106) * 4;
@@ -75,20 +74,14 @@ const landscapeColor = `
   }
 `;
 
-export function addMeadow(scene, wind) {
+export function meadow(wind: IUniform<number>) {
   const uniforms = { wind, noiseMap: { value: randomField() } };
-  function add(geometry, defines) {
-    const material = new ShaderMaterial({
-      defines,
-      uniforms,
-      side: DoubleSide,
-      vertexShader: landscapeVertex,
-      fragmentShader: landscapeColor,
-    });
-    scene.add(new Mesh(geometry, material));
-  }
-
-  function surface(width, near, far, elevation) {
+  function surface(
+    width: number,
+    near: number,
+    far: number,
+    elevation: (x: number, d: number) => number,
+  ) {
     const plane = new PlaneGeometry(width, far - near, 360, 86);
     const vertices = plane.attributes.position;
     for (let i = 0; i < vertices.count; i++) {
@@ -98,20 +91,17 @@ export function addMeadow(scene, wind) {
     }
     return plane;
   }
-  add(surface(180, 2, 42, ridge), {});
-  add(
-    surface(
-      460,
-      40,
-      130,
-      (x, d) =>
-        3.4 +
-        2.65 * Math.sin(x * 0.085 + d * 0.05) +
-        0.78 * Math.sin(0.23 * x - 0.27 * d) +
-        0.26 * Math.sin(x * 0.81 + d * 0.43) -
-        0.005 * (d - 82) ** 2,
-    ),
-    { FAR: 1 },
+  const hill = surface(180, 2, 42, ridge);
+  const distant = surface(
+    460,
+    40,
+    130,
+    (x, d) =>
+      3.4 +
+      2.65 * Math.sin(x * 0.085 + d * 0.05) +
+      0.78 * Math.sin(0.23 * x - 0.27 * d) +
+      0.26 * Math.sin(x * 0.81 + d * 0.43) -
+      0.005 * (d - 82) ** 2,
   );
 
   // The far slope uses the same grass color as the blades in the foreground.
@@ -132,5 +122,15 @@ export function addMeadow(scene, wind) {
   const grass = new BufferGeometry();
   grass.setAttribute("position", new BufferAttribute(positions, 3));
   grass.setAttribute("blade", new BufferAttribute(tips, 1));
-  add(grass, { GRASS: 1 });
+  return {
+    hill,
+    distant,
+    grass,
+    material: {
+      uniforms,
+      side: DoubleSide,
+      vertexShader: landscapeVertex,
+      fragmentShader: landscapeColor,
+    },
+  };
 }

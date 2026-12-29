@@ -27,11 +27,13 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run check
       - run: npm run test:site
+        env:
+          NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
       - name: Bundle the unpacked extension and Windows helper source
-        run: zip -qr site/sebastians-chrome-suite.zip dist windows/Host.cs windows/install.ps1
+        run: zip -qr site/out/sebastians-chrome-suite.zip dist windows/Host.cs windows/install.ps1
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: site
+          path: site/out
   deploy:
     needs: build
     runs-on: ubuntu-latest

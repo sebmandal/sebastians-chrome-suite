@@ -1,6 +1,6 @@
 # Working on Sebastian's Chrome Suite
 
-This repository contains a Manifest V3 extension, a Windows native messaging helper and a static product site. Use Node.js 24 or newer and npm. Keep runtime code local to the extension.
+This repository contains a Manifest V3 extension, a Windows native messaging helper and a statically exported Next.js site. Use Node.js 24 or newer and npm. Keep runtime code local to the extension.
 
 ## Find the right layer
 
@@ -9,7 +9,7 @@ This repository contains a Manifest V3 extension, a Windows native messaging hel
 - Use each module's `entry.ts` for DOM events. Page scripts run in the site's JavaScript environment. Use the isolated bridge for extension messages and treat page events and frame messages as untrusted.
 - Keep registration and storage in `src/chrome/`. The worker serializes toggle requests. Failed updates must restore the previous registrations.
 - Keep window measurement and native calls in `windows/`. Match protocol changes on both sides. The helper identifies the window itself. Never take an HWND, executable path or coordinates from the page.
-- Edit the public site in `site/`. Keep its assets out of the extension. The Pages workflow builds the download from the same revision as the site.
+- Edit the public site in `site/app/`. Use the shadcn/ui components in `site/components/ui/` and keep the Three.js scene in `site/scene/`. Keep its assets out of the extension. The Pages workflow builds the download from the same revision as the site.
 
 ## Behavior worth protecting
 
@@ -25,4 +25,4 @@ Run `npm ci` and `npx playwright install chromium` on a fresh checkout.
 - Run `npm run check` for type checks, unit tests, a build and Chromium extension tests. Run `npm run format:check` before handing off.
 - After changes to window behavior, build the helper as described in the README. Set `SUITE_EXTENSION_DIR` to the unpacked folder registered with the helper, then run `npm run test:windows` on an interactive Windows desktop. This test switches focus. Headless tests cannot verify native geometry.
 - For site changes run `npm run test:site`. Check both demos at phone and desktop widths. Regenerate the social preview with `npm run site:card` if the hero changes.
-- Keep generated `dist/`, local profiles and machine-specific IDs out of git. Report what you tested and any checks you could not run.
+- Keep generated `dist/`, `site/out/`, local profiles and machine-specific IDs out of git. Report what you tested and any checks you could not run.
