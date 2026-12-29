@@ -77,11 +77,15 @@ For a live desktop check on Windows, set `SUITE_EXTENSION_DIR` to the folder you
 
 ## Website
 
-Open [site/index.html](site/index.html) directly to preview the site. Run `npm run test:site` to check the interactive examples at desktop and phone widths. Run `npm run site:card` after changing the hero to regenerate the image used in social posts.
+Run `npm run build:site` and serve the `site/` directory over HTTP. The main page lives at `/`. The animated version lives at `/bliss/`. Its template and Three.js source live in `scripts/bliss/`. The build reuses the main page's navigation and dialogs and bundles all scripts locally.
+
+Run `npm run test:site` to rebuild and check the interactive examples at desktop and phone widths. Run `npm run site:card` after changing the hero to regenerate the image used in social posts.
 
 The [Pages workflow](.github/workflows/pages.yml) builds the extension, runs the checks, adds the ZIP to the published site and deploys it on pushes to `main`. The ZIP link only works in the published build.
 
 ## License and credits
+
+The screenshots show [NASA Goddard's Thermonuclear Art](https://www.youtube.com/watch?v=6tmbeLTHC_0&t=96s). The website bundles Three.js and Lenis with their MIT licenses.
 
 Sebastian's Chrome Suite uses the [ISC license](LICENSE). The package is marked private to prevent accidental npm publication.
 

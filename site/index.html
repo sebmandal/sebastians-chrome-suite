@@ -30,11 +30,13 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="A YouTube video of the Sun plays between GitHub and VS Code on a Windows desktop."
+      content="Chrome shows a YouTube video of the Sun in the middle of an ultrawide Windows desktop."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="mark.svg" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="scroll.css" />
+    <script src="scroll.js" defer></script>
     <script src="demo.js" defer></script>
   </head>
   <body id="top">
@@ -96,80 +98,101 @@
           Get the extension
         </button>
       </div>
-      <figure>
-        <button
-          class="desktop"
-          id="expand"
-          aria-label="Try in-window fullscreen"
-          aria-pressed="false"
-          aria-describedby="demo-caption"
-        >
-          <img
-            src="desktop.webp"
-            alt="YouTube open between GitHub and VS Code on a Windows desktop"
-            width="2400"
-            height="900"
-            fetchpriority="high"
-          />
-          <img
-            id="fullscreen-preview"
-            src="fullscreen.webp"
-            alt="The same video fills the entire Chrome window"
-            width="1280"
-            height="720"
-            hidden
-          />
-          <span class="hint" aria-hidden="true">
-            <span>Try fullscreen</span>
-            <svg class="stroke" viewBox="0 0 90 54">
-              <path d="M85 46Q20 55 10 5M4 22 10 4l16 12" />
-            </svg>
-          </span>
-        </button>
-        <figcaption id="demo-caption">
-          Screenshots of Chrome on Windows ·
-          <a href="https://www.youtube.com/watch?v=6tmbeLTHC_0&amp;t=96s"
-            >NASA Goddard video</a
-          >
-        </figcaption>
-      </figure>
       <div class="stories">
         <section id="fullscreen">
-          <h2><span>01</span> In-window fullscreen</h2>
-          <div>
-            <h3>The problem</h3>
-            <p>
-              I keep Chrome in the middle of my 49-inch ultrawide. One click on
-              fullscreen covered everything I had open on either side.
-            </p>
-            <h3>My fix</h3>
-            <p>
-              I made the video fill my existing window. On Windows, a small
-              helper hides the tabs and title bar. I can click another app and
-              the video stays put.
-            </p>
-            <p class="note">
-              Without the helper, including on macOS, the video fills the tab.
-            </p>
+          <div class="story-text">
+            <div>
+              <h2><span>01</span> In-window fullscreen</h2>
+              <a
+                class="source"
+                aria-label="In-window fullscreen on GitHub"
+                href="https://github.com/sebmandal/sebastians-chrome-suite/tree/main/src/modules/windowed"
+                >GitHub
+                <svg class="stroke" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3 13 13 3M4 3h9v9" /></svg
+              ></a>
+            </div>
+            <div>
+              <h3>The problem</h3>
+              <p>
+                I keep Chrome in the middle of my 49-inch ultrawide. One click
+                on fullscreen covered everything I had open on either side.
+              </p>
+              <h3>My fix</h3>
+              <p>
+                I made the video fill my existing window. On Windows, a small
+                helper hides the tabs and title bar. I can click another app and
+                the video stays put.
+              </p>
+            </div>
           </div>
+          <figure>
+            <button
+              class="desktop"
+              id="expand"
+              aria-label="Try in-window fullscreen"
+              aria-pressed="false"
+              aria-describedby="demo-caption"
+            >
+              <img
+                src="desktop.webp"
+                alt="A Chrome window with tabs and the address bar visible in the middle of a Windows desktop"
+                width="2560"
+                height="900"
+                fetchpriority="high"
+              />
+              <img
+                id="fullscreen-preview"
+                src="fullscreen.webp"
+                alt="The same video fills the entire Chrome window"
+                width="1280"
+                height="720"
+                hidden
+              />
+              <span class="hint" aria-hidden="true">
+                <span>Try fullscreen</span>
+                <svg class="stroke" viewBox="0 0 90 54">
+                  <path d="M85 46Q20 55 10 5M4 22 10 4l16 12" />
+                </svg>
+              </span>
+            </button>
+            <figcaption id="demo-caption">
+              Screenshots of Chrome on Windows ·
+              <a href="https://www.youtube.com/watch?v=6tmbeLTHC_0&amp;t=96s"
+                >NASA Goddard video</a
+              >
+            </figcaption>
+          </figure>
         </section>
         <section id="shortcuts">
-          <h2><span>02</span> Website shortcuts</h2>
-          <div>
-            <h3>The problem</h3>
-            <p>
-              I press Ctrl+K to search inside a site. Sometimes Chrome takes me
-              to the address bar instead.
-            </p>
-            <h3>My fix</h3>
-            <p>
-              The extension passes Ctrl+K or Cmd+K to the site and cancels
-              Chrome's search action. If the site has no shortcut, nothing
-              opens.
-            </p>
-            <button id="try-search">
-              Try the shortcut <kbd>Ctrl</kbd> <kbd>K</kbd>
-            </button>
+          <div class="story-text">
+            <div>
+              <h2><span>02</span> Website shortcuts</h2>
+              <a
+                class="source"
+                aria-label="Website shortcuts on GitHub"
+                href="https://github.com/sebmandal/sebastians-chrome-suite/tree/main/src/modules/site-shortcuts"
+                >GitHub
+                <svg class="stroke" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3 13 13 3M4 3h9v9" /></svg
+              ></a>
+            </div>
+            <div>
+              <h3>The problem</h3>
+              <p>
+                I press Ctrl+K to search inside a site. Sometimes Chrome takes
+                me to the address bar instead.
+              </p>
+              <h3>My fix</h3>
+              <p>
+                The extension passes Ctrl+K or Cmd+K to the site and cancels
+                Chrome's search action. If the site has no shortcut, nothing
+                opens.
+              </p>
+              <button id="try-search">
+                Try the shortcut <kbd>Ctrl</kbd> <kbd>K</kbd>
+              </button>
+            </div>
           </div>
         </section>
       </div>

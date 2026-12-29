@@ -9,13 +9,16 @@ try {
   await page.goto(new URL("../site/index.html", import.meta.url).href);
   await page.addStyleTag({
     content: `
-    nav, .intro button, .hint, .stories, footer, figcaption, .intro p {display:none}
+    :root {scrollbar-gutter:auto}
+    nav, .intro button, .hint, .story-text, #shortcuts, footer, figcaption, .intro p {display:none}
     header {height:auto; justify-content:center; margin-top:26px}
     .brand {font-size:28px; letter-spacing:-1px}
     .brand img {width:44px;height:44px}
     .intro {padding-top:18px}
     h1 {font-size:70px}
-    figure {margin-top:32px;width:100%;max-width:none}
+    .stories {margin-top:40px}
+    section {padding:0}
+    figure {margin:0;width:100%}
   `,
   });
   await page.evaluate(() => document.fonts.ready);

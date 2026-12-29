@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sebastian's Chrome Suite | Bliss</title>
+    <meta
+      name="description"
+      content="Keep fullscreen video in its window and use Ctrl+K to search the site you're on."
+    />
+    <link rel="icon" href="../mark.svg" />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="bliss.css" />
+    <link rel="stylesheet" href="../scroll.css" />
+    <script src="../scroll.js" defer></script>
+    <script defer src="../demo.js"></script>
+    <script type="module" src="scene.js"></script>
+  </head>
+  <body id="top">
+    <div class="outdoors" aria-hidden="true"><canvas id="world"></canvas></div>
+    <!-- navigation -->
+    <main>
+      <div class="welcome">
+        <div class="title">
+          <h1>Two small fixes <span>for Chrome.</span></h1>
+          <!-- download -->
+        </div>
+        <a
+          class="down"
+          href="#fullscreen"
+          aria-label="See in-window fullscreen"
+        >
+          <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v17m-7-7 7 7 7-7" />
+          </svg>
+        </a>
+      </div>
+      <section id="fullscreen">
+        <div class="copy">
+          <h2>In-window fullscreen</h2>
+          <p>
+            On my 49-inch monitor, going fullscreen hid everything beside
+            Chrome. Now the video fills just the window.
+          </p>
+          <a
+            class="source"
+            aria-label="In-window fullscreen on GitHub"
+            href="https://github.com/sebmandal/sebastians-chrome-suite/tree/main/src/modules/windowed"
+            >GitHub
+            <svg class="stroke" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 13 13 3M4 3h9v9" /></svg
+          ></a>
+        </div>
+        <button
+          id="expand"
+          class="preview"
+          aria-pressed="false"
+          aria-label="Try in-window fullscreen"
+        >
+          <span class="screen">
+            <img
+              src="../desktop.webp"
+              width="2560"
+              height="900"
+              alt="YouTube open in Chrome"
+            />
+            <img
+              id="fullscreen-preview"
+              src="../fullscreen.webp"
+              width="1280"
+              height="720"
+              alt="The video fills the same window"
+              hidden
+            />
+          </span>
+          <span class="hint" aria-hidden="true">
+            <span>Try fullscreen</span>
+            <svg class="stroke" viewBox="0 0 90 54">
+              <path d="M85 4Q80 48 5 43M18 32 4 43l16 8" />
+            </svg>
+          </span>
+        </button>
+      </section>
+      <section id="shortcuts">
+        <div class="copy">
+          <h2>Website shortcuts</h2>
+          <p>
+            Chrome used to send me to the address bar. Now I can use the same
+            shortcut to search the site I'm on.
+          </p>
+          <a
+            class="source"
+            aria-label="Website shortcuts on GitHub"
+            href="https://github.com/sebmandal/sebastians-chrome-suite/tree/main/src/modules/site-shortcuts"
+            >GitHub
+            <svg class="stroke" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 13 13 3M4 3h9v9" /></svg
+          ></a>
+        </div>
+        <button id="try-search" aria-label="Try the shortcut">
+          <kbd>Ctrl</kbd><kbd>K</kbd>
+        </button>
+      </section>
+    </main>
+    <footer>
+      <a href="https://github.com/sebmandal">Sebastian Mandal</a>
+      <button data-install>Installation guide ↗</button>
+    </footer>
+    <button id="motion" aria-label="Pause animation" hidden>
+      <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M8 5v14M16 5v14" />
+      </svg>
+    </button>
+    <!-- dialogs -->
+  </body>
+</html>

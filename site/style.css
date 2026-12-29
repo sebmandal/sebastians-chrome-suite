@@ -28,8 +28,12 @@
   font:
     16px/1.55 DM,
     sans-serif;
+  scrollbar-gutter: stable;
   scroll-behavior: smooth;
   scroll-padding: 2rem;
+}
+:root.lenis-scrolling {
+  scroll-behavior: auto;
 }
 * {
   box-sizing: border-box;
@@ -188,34 +192,38 @@ kbd {
   width: 23px;
   height: 23px;
 }
+.stories {
+  margin-top: clamp(64px, 7vw, 104px);
+}
 figure {
-  width: min(100%, var(--wide));
-  margin: 48px auto clamp(70px, 7vw, 104px);
+  width: min(94vw, 1440px);
+  margin: 44px 0 0;
+  justify-self: center;
 }
 .desktop {
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 8 / 3;
+  aspect-ratio: 2560 / 900;
   border-radius: 10px;
   box-shadow:
     0 34px 60px -28px #15181e55,
     0 9px 20px -8px #15181e33;
 }
-.desktop img {
-  width: 100%;
-  height: auto;
-  vertical-align: top;
-}
 .desktop img:first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   border-radius: inherit;
 }
-/* The center window occupies 1280 × 720 of the 2400 × 900 desktop. */
+/* Both captures share a center point. Only the wallpaper crops on narrow screens. */
 #fullscreen-preview {
   position: absolute;
-  top: 10%;
-  left: calc(560 / 2400 * 100%);
-  width: calc(1280 / 2400 * 100%);
+  inset: 0;
+  margin: auto;
+  height: 80%;
+  width: auto;
 }
 figcaption {
   margin-top: 28px;
@@ -246,17 +254,23 @@ figcaption a {
   width: 80px;
   height: 48px;
 }
-.stories,
+.story-text,
 footer {
   max-width: var(--page);
   margin: auto;
 }
 section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 72px;
+}
+.story-text {
+  width: 100%;
+  display: grid;
   grid-template-columns: 45% 1fr;
   gap: 3%;
   border-top: 1px solid var(--line);
-  padding: 58px 0 64px;
+  padding-top: 54px;
 }
 h2 {
   font-size: clamp(28px, 2.5vw, 36px);
@@ -274,6 +288,21 @@ h2 span {
   margin-bottom: 16px;
   letter-spacing: -1px;
 }
+.source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.source svg {
+  width: 13px;
+}
+.source:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 h3 {
   font-size: 17px;
   font-weight: 650;
@@ -288,10 +317,6 @@ dialog p {
 }
 p + h3 {
   margin-top: 24px;
-}
-.note {
-  font-size: 14px;
-  margin-top: 15px;
 }
 #try-search {
   font-weight: 600;
@@ -325,7 +350,7 @@ dialog::backdrop {
   background: #17150e75;
   backdrop-filter: blur(5px);
 }
-body:has(dialog[open]) {
+:root:has(dialog[open]) {
   overflow: hidden;
 }
 dialog form {
@@ -458,10 +483,10 @@ summary {
   }
   figure {
     width: 100%;
-    margin-top: 44px;
-    margin-bottom: 56px;
+    margin-top: 32px;
   }
   .desktop {
+    aspect-ratio: 2 / 1;
     border-radius: 6px;
   }
   figcaption {
@@ -481,11 +506,14 @@ summary {
     transform: scaleX(-1);
   }
   section {
-    display: block;
-    padding: 38px 0;
+    padding-bottom: 44px;
   }
-  h2 {
-    margin-bottom: 24px;
+  .story-text {
+    display: block;
+    padding-top: 38px;
+  }
+  .story-text .source {
+    margin: 10px 0 24px;
   }
   h2 span {
     display: inline;
@@ -518,9 +546,8 @@ summary {
   h1 {
     font-size: min(6.6vw, 78px);
   }
-  figure {
-    margin-top: 38px;
-    max-width: 117vh;
+  .stories {
+    margin-top: 60px;
   }
   .intro p {
     margin: 16px auto 20px;
